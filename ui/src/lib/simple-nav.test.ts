@@ -79,9 +79,9 @@ describe("nav mode switch", () => {
 });
 
 describe("simple navigation definition", () => {
-  it("lists Inbox, Tasks, Agents, Approvals in that order", () => {
-    expect(SIMPLE_PRIMARY_NAV.map((item) => item.label)).toEqual(["Inbox", "Tasks", "Agents", "Approvals"]);
-    expect(SIMPLE_PRIMARY_NAV.map((item) => item.to)).toEqual(["/decisions", "/issues", "/agents", "/approvals"]);
+  it("lists Inbox, Chat, Tasks, Agents, Approvals in that order", () => {
+    expect(SIMPLE_PRIMARY_NAV.map((item) => item.label)).toEqual(["Inbox", "Chat", "Tasks", "Agents", "Approvals"]);
+    expect(SIMPLE_PRIMARY_NAV.map((item) => item.to)).toEqual(["/decisions", "/chats", "/issues", "/agents", "/approvals"]);
   });
 
   it("keeps operator-hidden pages out of Admin, and gated rows out until the policy is known", () => {
@@ -168,7 +168,7 @@ describe("a plugin approvals page", () => {
 
   it("takes the core Approvals row out of the primary list and puts Paperclip approvals first in Admin", () => {
     expect(simplePrimaryNav(false)).toBe(SIMPLE_PRIMARY_NAV);
-    expect(simplePrimaryNav(true).map((item) => item.label)).toEqual(["Inbox", "Tasks", "Agents"]);
+    expect(simplePrimaryNav(true).map((item) => item.label)).toEqual(["Inbox", "Chat", "Tasks", "Agents"]);
     expect(simpleAdminNav(false)).toBe(SIMPLE_ADMIN_NAV);
     const admin = simpleAdminNav(true);
     expect(admin[0]).toMatchObject({ label: "Paperclip approvals", to: "/approvals" });

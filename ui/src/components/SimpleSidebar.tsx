@@ -4,6 +4,7 @@ import { useLocation } from "@/lib/router";
 import { PluginSlotOutlet, usePluginSlots } from "@/plugins/slots";
 import { PluginLauncherOutlet } from "@/plugins/launchers";
 import { useCoordinatorAttentionCount } from "@/hooks/useCoordinatorAttentionCount";
+import { useAgentChatNavigation } from "@/hooks/useAgentChatNavigation";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import {
   isSimpleAdminPath,
@@ -35,6 +36,8 @@ export function SimpleSidebar({ children }: { children?: ReactNode }) {
   const location = useLocation();
   const attentionCount = useCoordinatorAttentionCount(selectedCompanyId);
   const { approvals } = useInboxBadge(selectedCompanyId);
+  const { chats } = useAgentChatNavigation();
+  const unreadChats = chats.data?.filter((chat) => chat.isUnreadForMe).length ?? 0;
   const { hidden: hiddenSettings, loaded: hiddenSettingsLoaded } = useHiddenSettings();
   const showAdmin = useCanSeeSimpleAdminNav(selectedCompanyId);
   const { slots: pluginSlots } = usePluginSlots({
@@ -51,7 +54,7 @@ export function SimpleSidebar({ children }: { children?: ReactNode }) {
   const [adminOpen, setAdminOpen] = useState(() =>
     isSimpleAdminPath(`/${location.pathname.split("/").slice(2).join("/")}`, coreApprovalsInAdmin),
   );
-  const badges = { attention: attentionCount, approvals };
+  const badges = { attention: attentionCount, approvals, chats: unreadChats };
   const pluginContext = {
     companyId: selectedCompanyId,
     companyPrefix: selectedCompany?.issuePrefix ?? null,
@@ -82,7 +85,9 @@ export function SimpleSidebar({ children }: { children?: ReactNode }) {
               icon={item.icon}
               end={item.end}
               badge={item.badge ? badges[item.badge] : undefined}
-              badgeLabel={item.badge === "approvals" ? "pending approvals" : item.badge ? "decisions" : undefined}
+              badgeLabel={
+                item.badge === "approvals" ? "pending approvals" : item.badge === "chats" ? "unread chats" : item.badge ? "decisions" : undefined
+              }
             />
           ))}
           {pluginPages.map((page) => (

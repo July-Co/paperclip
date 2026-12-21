@@ -72,8 +72,9 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
   // it is a view inside Tasks, so its unread badge rides on Tasks. The grid
   // tracks the live count, so the bar stays evenly divided in every mix.
   const items = useMemo<MobileNavItem[]>(
-    // Simple navigation (lib/simple-nav.ts): its primary rows, New task in the middle.
-    () => simpleNav ? SIMPLE_PRIMARY_NAV.flatMap((item, index): MobileNavItem[] => [
+    // Simple navigation (lib/simple-nav.ts): its primary rows except Chat (five
+    // slots; Chat stays in the sidebar), New task in the middle.
+    () => simpleNav ? SIMPLE_PRIMARY_NAV.filter((item) => item.id !== "chat").flatMap((item, index): MobileNavItem[] => [
       ...(index === 2 ? [{ type: "action", label: "New task", icon: SquarePen, onClick: () => openNewIssue() } as MobileNavItem] : []),
       item.id === "approvals" && pluginApprovalsPath
         ? { type: "link", to: pluginApprovalsPath, label: item.label, icon: item.icon }

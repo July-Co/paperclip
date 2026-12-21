@@ -40,6 +40,10 @@ vi.mock("../hooks/useInboxBadge", () => ({
   useInboxBadge: () => ({ inbox: 0, approvals: 2, failedRuns: 0, joinRequests: 0 }),
 }));
 
+vi.mock("@/hooks/useAgentChatNavigation", () => ({
+  useAgentChatNavigation: () => ({ chats: { data: [{ id: "chat-1", isUnreadForMe: true }, { id: "chat-2", isUnreadForMe: false }] } }),
+}));
+
 vi.mock("@/hooks/useHiddenSettings", () => ({
   useHiddenSettings: () => mockHiddenSettings(),
 }));
@@ -148,16 +152,17 @@ describe("Sidebar navigation mode", () => {
     expect(container.querySelector('[data-nav-mode="simple"]')).toBeNull();
   });
 
-  it("renders Inbox, Tasks, Agents, Approvals, then plugin pages, with their counts", async () => {
+  it("renders Inbox, Chat, Tasks, Agents, Approvals, then plugin pages, with their counts", async () => {
     setSimpleMode();
     await renderSidebar(access("viewer"));
     expect(container.querySelector('[data-testid="upstream-coordinator-sidebar"]')).toBeNull();
     expect(container.querySelector('[data-nav-mode="simple"]')).not.toBeNull();
-    expect(navLabels()).toEqual(["Inbox", "Tasks", "Agents", "Approvals", "Gateway approvals"]);
+    expect(navLabels()).toEqual(["Inbox", "Chat", "Tasks", "Agents", "Approvals", "Gateway approvals"]);
     const hrefs = Array.from(container.querySelectorAll("nav a")).map((link) => link.getAttribute("href"));
-    expect(hrefs).toEqual(["/PAP/decisions", "/PAP/issues", "/PAP/agents", "/PAP/approvals", "/PAP/gateway-approvals"]);
+    expect(hrefs).toEqual(["/PAP/decisions", "/PAP/chats", "/PAP/issues", "/PAP/agents", "/PAP/approvals", "/PAP/gateway-approvals"]);
     expect(container.querySelector('[aria-label="3 decisions"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="2 pending approvals"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="1 unread chats"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="plugin-outlet-sidebar"]')).not.toBeNull();
   });
 
@@ -181,7 +186,7 @@ describe("Sidebar navigation mode", () => {
       expect(navLabels()).not.toContain("Costs");
       flushSync(() => toggle!.click());
       expect(navLabels()).toEqual([
-        "Inbox", "Tasks", "Agents", "Approvals", "Gateway approvals",
+        "Inbox", "Chat", "Tasks", "Agents", "Approvals", "Gateway approvals",
         "Dashboard", "Costs", "Activity", "Routines", "Artifacts", "Members", "Secrets", "Plugins", "Settings",
       ]);
       flushSync(() => root?.unmount());
@@ -207,12 +212,12 @@ describe("Sidebar navigation mode", () => {
       { type: "sidebar", id: "approvals-link", pluginKey: "infiniagent.gateway-approvals", displayName: "Approvals" },
     ];
     await renderSidebar(access("owner"));
-    expect(navLabels()).toEqual(["Inbox", "Tasks", "Agents"]);
+    expect(navLabels()).toEqual(["Inbox", "Chat", "Tasks", "Agents"]);
     expect(container.querySelector('[aria-label="2 pending approvals"]')).toBeNull();
     expect(container.querySelector('[data-testid="plugin-outlet-sidebar"]')).not.toBeNull();
     flushSync(() => adminToggle()!.click());
     expect(navLabels()).toEqual([
-      "Inbox", "Tasks", "Agents",
+      "Inbox", "Chat", "Tasks", "Agents",
       "Paperclip approvals", "Dashboard", "Costs", "Activity", "Routines", "Artifacts", "Members", "Secrets", "Plugins", "Settings",
     ]);
     const core = Array.from(container.querySelectorAll("nav a")).find((link) => link.textContent?.includes("Paperclip approvals"));
@@ -223,9 +228,9 @@ describe("Sidebar navigation mode", () => {
     setSimpleMode();
     mockSlots = [{ ...GATEWAY_PAGE, displayName: " approvals " }];
     await renderSidebar(access("viewer"));
-    expect(navLabels()).toEqual(["Inbox", "Tasks", "Agents", "approvals"]);
+    expect(navLabels()).toEqual(["Inbox", "Chat", "Tasks", "Agents", "approvals"]);
     const hrefs = Array.from(container.querySelectorAll("nav a")).map((link) => link.getAttribute("href"));
-    expect(hrefs).toEqual(["/PAP/decisions", "/PAP/issues", "/PAP/agents", "/PAP/gateway-approvals"]);
+    expect(hrefs).toEqual(["/PAP/decisions", "/PAP/chats", "/PAP/issues", "/PAP/agents", "/PAP/gateway-approvals"]);
     // A non-admin has no Admin section, and so no core approvals row at all.
     expect(adminToggle()).toBeUndefined();
   });

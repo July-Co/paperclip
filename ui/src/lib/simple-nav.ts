@@ -19,6 +19,7 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
+  MessageCircle,
   Package,
   Repeat,
   Settings,
@@ -49,18 +50,20 @@ export interface SimpleNavItem {
   /** Match the path exactly, so a parent row stays unlit on its children. */
   end?: boolean;
   /** Which count the row shows. */
-  badge?: "attention" | "approvals";
+  badge?: "attention" | "approvals" | "chats";
   /** PAPERCLIP_HIDDEN_SETTINGS key: an operator-hidden page stays hidden here too. */
   hiddenKey?: string;
 }
 
 /**
- * Primary navigation, in this order, for everyone. Existing pages and
- * existing labels only: Inbox is the coordinator's "what needs me" page
- * (upstream's default shell also calls it Inbox).
+ * Primary navigation, in this order, for everyone (after the New Task
+ * button). Existing pages and existing labels only: Inbox is the
+ * coordinator's "what needs me" page (upstream's default shell also calls it
+ * Inbox); Chat is upstream's agent chats, with its unread count.
  */
 export const SIMPLE_PRIMARY_NAV: readonly SimpleNavItem[] = [
   { id: "inbox", label: "Inbox", to: SIMPLE_NAV_HOME_PATH, icon: Inbox, badge: "attention" },
+  { id: "chat", label: "Chat", to: "/chats", icon: MessageCircle, badge: "chats" },
   { id: "tasks", label: "Tasks", to: "/issues", icon: CircleCheck },
   { id: "agents", label: "Agents", to: "/agents", icon: Users },
   { id: "approvals", label: "Approvals", to: "/approvals", icon: ShieldCheck, badge: "approvals" },

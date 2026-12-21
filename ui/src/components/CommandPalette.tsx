@@ -45,6 +45,8 @@ import {
   type SearchQueryParserContext,
 } from "../lib/search-query-parser";
 import { companyProjectsQuery } from "@/lib/company-projects-query";
+import { isSimpleNav } from "@/lib/simple-nav";
+import { useSimpleNavDestinations } from "@/hooks/useSimpleNavDestinations";
 
 const SEARCH_ALL_VALUE = "__paperclip-search-all__";
 
@@ -108,6 +110,9 @@ export function CommandPalette() {
   const { enabled: combinedInboxTasksEnabled } = useCombinedInboxTasksEnabled();
   const { enabled: responsibilitiesEnabled } = useResponsibilitiesEnabled();
   const fileViewerEnabled = experimentalSettings?.enableExperimentalFileViewer === true;
+  // July fork: in simple navigation the palette offers only the navigation's own destinations.
+  const simpleNav = isSimpleNav();
+  const simpleDestinations = useSimpleNavDestinations(simpleNav && open);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -133,7 +138,7 @@ export function CommandPalette() {
 
   const { data: allProjects = [] } = useQuery({
     ...companyProjectsQuery(selectedCompanyId!),
-    enabled: !!selectedCompanyId && open,
+    enabled: !!selectedCompanyId && open && !simpleNav,
   });
   const projects = useMemo(
     () => allProjects,
@@ -226,7 +231,7 @@ export function CommandPalette() {
         if (v && isMobile) setSidebarOpen(false);
       }}>
       <CommandInput
-        placeholder="Search tasks, agents, projects..."
+        placeholder={simpleNav ? "Search tasks and agents..." : "Search tasks, agents, projects..."}
         value={query}
         onValueChange={setQuery}
         onKeyDown={(event) => {
@@ -292,7 +297,7 @@ export function CommandPalette() {
 
         <CommandSeparator />
 
-        {showPromotedProjects && (
+        {showPromotedProjects && !simpleNav && (
           <>
             <CommandGroup heading="Projects">
               {matchedProjects.map((project) => (
@@ -339,24 +344,40 @@ export function CommandPalette() {
               <span className="ml-auto text-xs text-muted-foreground">g f</span>
             </CommandItem>
           )}
-          <CommandItem
-            onSelect={() => {
-              setOpen(false);
-              openNewAgent();
-            }}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Create new agent
-          </CommandItem>
-          <CommandItem onSelect={() => go("/projects")}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create new project
-          </CommandItem>
+          {simpleNav ? null : (
+            <>
+              <CommandItem
+                onSelect={() => {
+                  setOpen(false);
+                  openNewAgent();
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Create new agent
+              </CommandItem>
+              <CommandItem onSelect={() => go("/projects")}>
+                <Plus className="mr-2 h-4 w-4" />
+                Create new project
+              </CommandItem>
+            </>
+          )}
         </CommandGroup>
 
         <CommandSeparator />
 
-        <CommandGroup heading="Pages">
+        {simpleNav ? (
+          <CommandGroup heading="Pages">
+            {simpleDestinations.map((destination) => {
+              const Icon = destination.icon ?? Compass;
+              return (
+                <CommandItem key={destination.key} value={`page ${destination.label} ${destination.key}`} onSelect={() => go(destination.to)}>
+                  <Icon className="mr-2 h-4 w-4" />
+                  {destination.label}
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+        ) : <CommandGroup heading="Pages">
           {/* One Dashboard: the Responsibilities home while that experiment is on, the classic one otherwise. */}
           {responsibilitiesEnabled ? (
             <CommandItem onSelect={() => go("/responsibilities")}>
@@ -397,7 +418,7 @@ export function CommandPalette() {
             <History className="mr-2 h-4 w-4" />
             Activity
           </CommandItem>
-        </CommandGroup>
+        </CommandGroup>}
 
         {visibleIssues.length > 0 && (
           <>
@@ -443,7 +464,7 @@ export function CommandPalette() {
           </>
         )}
 
-        {projects.length > 0 && !showSearchAll && (
+        {projects.length > 0 && !showSearchAll && !simpleNav && (
           <>
             <CommandSeparator />
             <CommandGroup heading="Projects">
