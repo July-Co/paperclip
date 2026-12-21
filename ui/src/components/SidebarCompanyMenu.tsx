@@ -47,6 +47,7 @@ import { FlyoutHeader, FlyoutOptions } from "./ui/flyout";
 
 import { PluginOrganizationSwitcher } from "./PluginOrganizationSwitcher";
 import { useCompanyHomePath } from "@/hooks/useCompanyHomePath";
+import { isSimpleNav } from "@/lib/simple-nav";
 
 interface SidebarCompanyMenuProps {
   open?: boolean;
@@ -194,14 +195,18 @@ function BuiltinCompanyMenu({ open: controlledOpen, onOpenChange, showChevron = 
 
   // Keep invitation links hidden until the operator policy is known.
   const { hidden: hiddenSettings, loaded: hiddenSettingsLoaded } = useHiddenSettings();
+  // Simple navigation: invitations live in Admin → Members, and organizations
+  // are provisioned rather than created through local-agent onboarding.
+  const simpleNav = isSimpleNav();
   const showInvitePeople =
+    !simpleNav &&
     hiddenSettingsLoaded &&
     !hidesCompanyPage(hiddenSettings, "company.members") &&
     !hidesCompanyPage(hiddenSettings, "company.invites");
   const switcherNoun = "organization";
   const currentName = selectedCompany?.name ?? null;
   // Managed hosts forbid local company creation. Their extension owns that action.
-  const companyCreationManaged = Boolean(useCloudInstance());
+  const companyCreationManaged = Boolean(useCloudInstance()) || simpleNav;
 
   const signOutMutation = useSignOut({ onSignedOut: closeNavigationChrome });
 

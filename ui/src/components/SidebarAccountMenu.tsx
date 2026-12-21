@@ -29,6 +29,7 @@ import { cn } from "../lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 import { SidebarServerInfo } from "./SidebarServerInfo";
 import { TruncatedText } from "./TruncatedText";
+import { isSimpleNav } from "@/lib/simple-nav";
 
 const INVITES_PATH = "/company/settings/members?tab=invites";
 const DOCS_URL = "https://docs.paperclip.ing/";
@@ -136,7 +137,11 @@ export function SidebarAccountMenu({
   // instance admins, local boards). The server checks the actual grants.
   const canInviteMembers = useCanInviteCompanyMembers(!isCloud);
   const inviteHref = isCloud ? cloudInviteUrl : canInviteMembers ? INVITES_PATH : null;
+  // Simple navigation keeps settings and invitations in its Admin section and
+  // drops the upstream docs and feedback links.
+  const simpleNav = isSimpleNav();
   const showInvite =
+    !simpleNav &&
     hiddenSettingsLoaded &&
     inviteHref !== null &&
     !hidesCompanyPage(hiddenSettings, "company.members") &&
@@ -231,12 +236,14 @@ export function SidebarAccountMenu({
             </FlyoutHeader>
 
             <FlyoutOptions className="flex flex-col gap-0.5 border-t border-border p-2.5">
-              <MenuAction
-                label="Settings"
-                icon={Settings}
-                href="/company/settings"
-                onClick={closeNavigationChrome}
-              />
+              {simpleNav ? null : (
+                <MenuAction
+                  label="Settings"
+                  icon={Settings}
+                  href="/company/settings"
+                  onClick={closeNavigationChrome}
+                />
+              )}
               {showInvite && inviteHref ? (
                 <MenuAction
                   label="Invite"
@@ -246,13 +253,15 @@ export function SidebarAccountMenu({
                   onClick={closeNavigationChrome}
                 />
               ) : null}
-              <MenuAction
-                label="Documentation"
-                icon={BookOpen}
-                href={DOCS_URL}
-                external
-                onClick={() => setOpen(false)}
-              />
+              {simpleNav ? null : (
+                <MenuAction
+                  label="Documentation"
+                  icon={BookOpen}
+                  href={DOCS_URL}
+                  external
+                  onClick={() => setOpen(false)}
+                />
+              )}
               <ThemeToggle variant="compact-menu-action" onAfterToggle={() => setOpen(false)} />
               {deploymentMode === "authenticated" ? (
                 <button
@@ -277,7 +286,7 @@ export function SidebarAccountMenu({
           </FlyoutContent>
         </Popover>
         {slackFeedback && <SidebarSlackFeedback feedback={slackFeedback} className="hover:bg-sidebar-accent" />}
-        {!isCloud ? (
+        {!isCloud && !simpleNav ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <a

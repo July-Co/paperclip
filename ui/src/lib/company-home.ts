@@ -4,18 +4,25 @@
  *
  * Dashboard is home by default. With the experimental Responsibilities flag
  * on, the Responsibilities overview is home and Dashboard moves to a
- * secondary position. This is the only place that decision is made.
+ * secondary position. In simple navigation (PAPERCLIP_NAV_MODE=simple) the
+ * Inbox is home. This is the only place that decision is made.
  */
+import { SIMPLE_NAV_HOME_PATH, isSimpleNav } from "./simple-nav";
+
 export const DASHBOARD_HOME_PATH = "/dashboard";
 export const RESPONSIBILITIES_HOME_PATH = "/responsibilities";
 
-export type CompanyHomePath = typeof DASHBOARD_HOME_PATH | typeof RESPONSIBILITIES_HOME_PATH;
+export type CompanyHomePath =
+  | typeof DASHBOARD_HOME_PATH
+  | typeof RESPONSIBILITIES_HOME_PATH
+  | typeof SIMPLE_NAV_HOME_PATH;
 
 /**
  * Company-relative home path, or `null` while the flag is still loading so
  * callers can wait instead of redirecting to the wrong page and back.
  */
 export function resolveCompanyHomePath(flag: { enabled: boolean; loaded: boolean }): CompanyHomePath | null {
+  if (isSimpleNav()) return SIMPLE_NAV_HOME_PATH;
   if (!flag.loaded) return null;
   return flag.enabled ? RESPONSIBILITIES_HOME_PATH : DASHBOARD_HOME_PATH;
 }

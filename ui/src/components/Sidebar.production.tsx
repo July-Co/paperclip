@@ -42,8 +42,14 @@ import { usePublishSharedQueryData, useSharedPollingQuery } from "../hooks/useSh
 import { PluginSlotOutlet } from "@/plugins/slots";
 import { PluginLauncherOutlet } from "@/plugins/launchers";
 import { SidebarCompanyMenu } from "./SidebarCompanyMenu.production";
+import { SimpleSidebar } from "./SimpleSidebar";
+import { isSimpleNav } from "@/lib/simple-nav";
 
 export function Sidebar() {
+  return isSimpleNav() ? <SimpleSidebar /> : <UpstreamSidebar />;
+}
+
+function UpstreamSidebar() {
   const { openNewIssue } = useDialogActions();
   // Every labeled section is collapsible (session-scoped, default open) —
   // one policy across static nav groups and the data-driven sections.

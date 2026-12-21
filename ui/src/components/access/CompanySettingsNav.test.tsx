@@ -103,6 +103,24 @@ describe("CompanySettingsNav", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/company/export");
   });
 
+  it("leaves local-execution, experimental and import/export pages out in simple navigation mode", () => {
+    const meta = document.createElement("meta");
+    meta.setAttribute("name", "paperclip-nav-mode");
+    meta.setAttribute("content", "simple");
+    document.head.appendChild(meta);
+    try {
+      root = createRoot(container);
+      flushSync(() => {
+        root!.render(<CompanySettingsNav />);
+      });
+      const select = container.querySelector("select") as HTMLSelectElement;
+      const optionTexts = Array.from(select.options).map((opt) => opt.textContent);
+      expect(optionTexts).toEqual(["General", "Profile", "Members", "Billing", "Secrets", "Connections", "Access", "System plugins"]);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it("resolves plugin settings routes to the matching plugin tab without built-in prefix collisions", () => {
     const slots = [
       {

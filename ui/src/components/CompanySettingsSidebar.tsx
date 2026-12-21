@@ -29,6 +29,7 @@ import { usePluginSlots } from "@/plugins/slots";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
 import { primarySidebarStyles } from "./primary-sidebar-styles";
+import { SIMPLE_NAV_HOME_PATH, isSimpleNav, simpleNavHidesSetting } from "@/lib/simple-nav";
 
 /**
  * Sandbox-provider-only plugins (e.g. E2B, exe.dev, Modal) have no per-plugin
@@ -45,7 +46,7 @@ function isSandboxProviderOnly(plugin: PluginRecord): boolean {
 export function CompanySettingsSidebar() {
   const { selectedCompanyId } = useCompany();
   const { hidden: hiddenSettings } = useHiddenSettings();
-  const showPage = (pageKey: string) => !hiddenSettings.has(pageKey);
+  const showPage = (pageKey: string) => !hiddenSettings.has(pageKey) && !simpleNavHidesSetting(pageKey);
   const showPlugins = showPage("instance.plugins");
   // Import is floored server-side on cloud-managed instances (403 cloud_managed), so the
   // nav entry is hidden rather than dead-ending. Export stays available.
@@ -93,7 +94,7 @@ export function CompanySettingsSidebar() {
         className="flex h-(--sz-60px) shrink-0 items-center px-3"
       >
         <div data-slot="settings-back-group" className={`${primarySidebarStyles.group} w-full`}>
-          <SidebarNavItem to="/dashboard" label="Back to app" icon={ArrowLeft} />
+          <SidebarNavItem to={isSimpleNav() ? SIMPLE_NAV_HOME_PATH : "/dashboard"} label="Back to app" icon={ArrowLeft} />
         </div>
       </div>
       <nav

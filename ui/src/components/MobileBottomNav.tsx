@@ -20,6 +20,7 @@ import { useCombinedInboxTasksEnabled } from "@/hooks/useCombinedInboxTasksEnabl
 import { useCompanyHomePath } from "@/hooks/useCompanyHomePath";
 import { useResponsibilitiesEnabled } from "@/hooks/useResponsibilitiesEnabled";
 import { Badge } from "@/components/ui/badge";
+import { SIMPLE_PRIMARY_NAV, isSimpleNav } from "@/lib/simple-nav";
 
 interface MobileBottomNavProps {
   visible: boolean;
@@ -48,9 +49,10 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
   const { openNewIssue } = useDialogActions();
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   const { enabled: coordinatorWorkspaceEnabled } = useCoordinatorWorkspaceEnabled();
-  const inboxBadge = useInboxBadge(coordinatorWorkspaceEnabled ? null : selectedCompanyId);
+  const simpleNav = isSimpleNav();
+  const inboxBadge = useInboxBadge(coordinatorWorkspaceEnabled && !simpleNav ? null : selectedCompanyId);
   const { enabled: combinedInboxTasksEnabled } = useCombinedInboxTasksEnabled();
-  const attentionCount = useCoordinatorAttentionCount(selectedCompanyId, coordinatorWorkspaceEnabled);
+  const attentionCount = useCoordinatorAttentionCount(selectedCompanyId, coordinatorWorkspaceEnabled || simpleNav);
   // Home is the company home (Responsibilities when that experiment is on).
   // Coordinator has no Home tab; it gains one only while Responsibilities is home.
   const { path: homePath } = useCompanyHomePath();
@@ -62,7 +64,17 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
   // it is a view inside Tasks, so its unread badge rides on Tasks. The grid
   // tracks the live count, so the bar stays evenly divided in every mix.
   const items = useMemo<MobileNavItem[]>(
-    () => coordinatorWorkspaceEnabled ? [
+    // Simple navigation (lib/simple-nav.ts): its primary rows, New task in the middle.
+    () => simpleNav ? SIMPLE_PRIMARY_NAV.flatMap((item, index): MobileNavItem[] => [
+      ...(index === 2 ? [{ type: "action", label: "New task", icon: SquarePen, onClick: () => openNewIssue() } as MobileNavItem] : []),
+      {
+        type: "link",
+        to: item.to,
+        label: item.label,
+        icon: item.icon,
+        badge: item.badge === "attention" ? attentionCount : item.badge === "approvals" ? inboxBadge.approvals : undefined,
+      },
+    ]) : coordinatorWorkspaceEnabled ? [
       ...(responsibilitiesHome
         ? [{ type: "link", to: homePath, label: "Home", icon: House } as MobileNavItem]
         : []),
@@ -100,7 +112,7 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
         ? [{ type: "link", to: "/inbox", label: "Inbox", icon: Inbox, badge: inboxBadge.inbox } as MobileNavItem]
         : []),
     ],
-    [openNewIssue, inboxBadge.inbox, agentChatEnabled, combinedInboxTasksEnabled, coordinatorWorkspaceEnabled, attentionCount, homePath, responsibilitiesHome],
+    [simpleNav, inboxBadge.approvals, openNewIssue, inboxBadge.inbox, agentChatEnabled, combinedInboxTasksEnabled, coordinatorWorkspaceEnabled, attentionCount, homePath, responsibilitiesHome],
   );
 
   return (

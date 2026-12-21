@@ -7,6 +7,7 @@ import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { INSTANCE_SETTINGS_PATH_PREFIX } from "@/lib/instance-settings";
 import { useLocation, useNavigate } from "@/lib/router";
 import { usePluginSlots } from "@/plugins/slots";
+import { simpleNavHidesSetting } from "@/lib/simple-nav";
 
 interface CompanySettingsPluginSlotLike {
   id: string;
@@ -170,7 +171,7 @@ export function CompanySettingsNav() {
 
     return [...builtInPrefixItems, ...pluginItems, ...builtInSuffixItems].filter((item) => {
       if (item.hideOnCloud && isCloud) return false;
-      return !item.hiddenKey || !hiddenSettings.has(item.hiddenKey);
+      return !item.hiddenKey || (!hiddenSettings.has(item.hiddenKey) && !simpleNavHidesSetting(item.hiddenKey));
     });
   }, [companySettingsPluginSlots, hiddenSettings, isCloud]);
 
