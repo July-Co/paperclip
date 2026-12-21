@@ -8,6 +8,7 @@ import {
   SIMPLE_ADMIN_NAV,
   SIMPLE_PRIMARY_NAV,
   canSeeSimpleAdminNav,
+  coreApprovalsLabel,
   isSimpleAdminPath,
   isSimpleNav,
   PLUGIN_APPROVALS_PAGE_NAME,
@@ -46,7 +47,7 @@ function member(role: NonNullable<CurrentBoardAccess["memberships"]>[number]["me
 
 describe("nav mode switch", () => {
   afterEach(() => {
-    document.head.querySelectorAll('meta[name="paperclip-nav-mode"]').forEach((meta) => meta.remove());
+    document.head.querySelectorAll('meta[name="paperclip-nav-mode"], meta[name="paperclip-brand-name"]').forEach((meta) => meta.remove());
   });
 
   it("is upstream when the server injects nothing, and every simple-mode helper is inert", () => {
@@ -176,5 +177,16 @@ describe("a plugin approvals page", () => {
     expect(visibleSimpleAdminNav(new Set(), true, true)[0]?.id).toBe("paperclip-approvals");
     expect(isSimpleAdminPath("/approvals")).toBe(false);
     expect(isSimpleAdminPath("/approvals/abc", true)).toBe(true);
+  });
+
+  it("calls the core approvals page System approvals under a brand name", () => {
+    expect(coreApprovalsLabel()).toBe("Paperclip approvals");
+    const meta = document.createElement("meta");
+    meta.setAttribute("name", "paperclip-brand-name");
+    meta.setAttribute("content", "infiniagent");
+    document.head.appendChild(meta);
+    expect(coreApprovalsLabel()).toBe("System approvals");
+    expect(simpleAdminNav(true)[0]).toMatchObject({ id: "paperclip-approvals", label: "System approvals", to: "/approvals" });
+    expect(simpleAdminNav(true).map((item) => item.label).join(" ")).not.toContain("Paperclip");
   });
 });

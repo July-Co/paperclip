@@ -31,7 +31,7 @@ import {
 import type { PluginUiSlotType } from "@paperclipai/shared";
 import { accessApi, type CurrentBoardAccess } from "@/api/access";
 import { INSTANCE_SETTINGS_PATH_PREFIX } from "./instance-settings";
-import { navMode } from "./product-branding";
+import { hasCustomBrandName, navMode } from "./product-branding";
 import { queryKeys } from "./queryKeys";
 
 export function isSimpleNav(): boolean {
@@ -137,16 +137,23 @@ export function useCanSeeSimpleAdminNav(companyId: string | null | undefined): b
 }
 
 /**
+ * What Paperclip's own approvals page is called once a plugin approvals page
+ * has taken the "Approvals" name: "Paperclip approvals", or "System approvals"
+ * under a brand name (PAPERCLIP_BRAND_NAME), which does not show the Paperclip
+ * name. Used by the Admin row and by the page's own breadcrumb.
+ */
+export function coreApprovalsLabel(): string {
+  return hasCustomBrandName() ? "System approvals" : "Paperclip approvals";
+}
+
+/**
  * Paperclip's own approvals page (agent hires, budget overrides) as an Admin
  * row, used instead of the primary Approvals row when a plugin provides the
  * approvals page people decide in (`pluginProvidesApprovalsPage`).
  */
-export const SIMPLE_CORE_APPROVALS_ADMIN_ITEM: SimpleNavItem = {
-  id: "paperclip-approvals",
-  label: "Paperclip approvals",
-  to: "/approvals",
-  icon: ShieldCheck,
-};
+export function simpleCoreApprovalsAdminItem(): SimpleNavItem {
+  return { id: "paperclip-approvals", label: coreApprovalsLabel(), to: "/approvals", icon: ShieldCheck };
+}
 
 /**
  * The primary rows. With a plugin approvals page the core Approvals row is
@@ -159,7 +166,7 @@ export function simplePrimaryNav(coreApprovalsInAdmin = false): readonly SimpleN
 
 /** The Admin rows, with the core approvals page first when it has moved there. */
 export function simpleAdminNav(coreApprovalsInAdmin = false): readonly SimpleNavItem[] {
-  return coreApprovalsInAdmin ? [SIMPLE_CORE_APPROVALS_ADMIN_ITEM, ...SIMPLE_ADMIN_NAV] : SIMPLE_ADMIN_NAV;
+  return coreApprovalsInAdmin ? [simpleCoreApprovalsAdminItem(), ...SIMPLE_ADMIN_NAV] : SIMPLE_ADMIN_NAV;
 }
 
 /** Admin rows minus the pages the operator hid (none until the policy is known). */
@@ -186,7 +193,7 @@ export function isSimpleAdminPath(companyPath: string, coreApprovalsInAdmin = fa
  * other than Paperclip's own page (the infiniagent gateway approvals plugin)
  * names its page "Approvals"; simple mode then lists that page as the one
  * Approvals row and moves Paperclip's own page into Admin as "Paperclip
- * approvals". The manifest has no field for "this page replaces a core
+ * approvals" ("System approvals" under a brand). The manifest has no field for "this page replaces a core
  * page", and the label is what people see, so the label is the signal: two
  * primary rows both called "Approvals" would be the confusion this avoids.
  */

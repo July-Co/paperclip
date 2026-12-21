@@ -15,6 +15,7 @@ import { ApprovalCard } from "../components/ApprovalCard";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { QueryErrorState, useQueryView } from "../components/QueryView";
 import { Badge } from "@/components/ui/badge";
+import { useCoreApprovalsPageLabel } from "@/hooks/useSimpleNavDestinations";
 
 type StatusFilter = "pending" | "all";
 
@@ -27,10 +28,11 @@ export function Approvals() {
   const pathSegment = location.pathname.split("/").pop() ?? "pending";
   const statusFilter: StatusFilter = pathSegment === "all" ? "all" : "pending";
   const [actionError, setActionError] = useState<string | null>(null);
+  const pageLabel = useCoreApprovalsPageLabel();
 
   useEffect(() => {
-    setBreadcrumbs([{ label: "Approvals" }]);
-  }, [setBreadcrumbs]);
+    setBreadcrumbs([{ label: pageLabel }]);
+  }, [setBreadcrumbs, pageLabel]);
 
   const approvalsQuery = useQuery({
     queryKey: queryKeys.approvals.list(selectedCompanyId!),

@@ -110,7 +110,7 @@ describe("Sidebar navigation mode", () => {
     flushSync(() => root?.unmount());
     root = null;
     container.remove();
-    document.head.querySelectorAll('meta[name="paperclip-nav-mode"]').forEach((meta) => meta.remove());
+    document.head.querySelectorAll('meta[name="paperclip-nav-mode"], meta[name="paperclip-brand-name"]').forEach((meta) => meta.remove());
     vi.clearAllMocks();
   });
 
@@ -222,6 +222,19 @@ describe("Sidebar navigation mode", () => {
     ]);
     const core = Array.from(container.querySelectorAll("nav a")).find((link) => link.textContent?.includes("Paperclip approvals"));
     expect(core?.getAttribute("href")).toBe("/PAP/approvals");
+  });
+
+  it("labels the moved core approvals row without the Paperclip name under a brand", async () => {
+    setSimpleMode();
+    const brand = document.createElement("meta");
+    brand.setAttribute("name", "paperclip-brand-name");
+    brand.setAttribute("content", "infiniagent");
+    document.head.appendChild(brand);
+    mockSlots = [{ ...GATEWAY_PAGE, displayName: "Approvals" }];
+    await renderSidebar(access("owner"));
+    flushSync(() => adminToggle()!.click());
+    expect(navLabels()).toContain("System approvals");
+    expect(navLabels().join(" ")).not.toContain("Paperclip");
   });
 
   it("lists a plugin Approvals page without a sidebar slot as the one Approvals row", async () => {

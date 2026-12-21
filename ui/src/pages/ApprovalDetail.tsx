@@ -19,6 +19,7 @@ import type { ApprovalComment } from "@paperclipai/shared";
 import { MarkdownBody } from "../components/MarkdownBody";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { cn } from "@/lib/utils";
+import { useCoreApprovalsPageLabel } from "@/hooks/useSimpleNavDestinations";
 
 export function ApprovalDetail() {
   const { approvalId } = useParams<{ approvalId: string }>();
@@ -67,12 +68,13 @@ export function ApprovalDetail() {
     return map;
   }, [agents]);
 
+  const approvalsLabel = useCoreApprovalsPageLabel();
   useEffect(() => {
     setBreadcrumbs([
-      { label: "Approvals", href: "/approvals" },
+      { label: approvalsLabel, href: "/approvals" },
       { label: approval?.id?.slice(0, 8) ?? approvalId ?? "Approval" },
     ]);
-  }, [setBreadcrumbs, approval, approvalId]);
+  }, [setBreadcrumbs, approval, approvalId, approvalsLabel]);
 
   const refresh = () => {
     if (!approvalId) return;

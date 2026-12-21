@@ -2,6 +2,8 @@ import { usePluginSlots } from "@/plugins/slots";
 import { useCompany } from "@/context/CompanyContext";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import {
+  coreApprovalsLabel,
+  isSimpleNav,
   pluginApprovalsPagePath,
   pluginPageNavItems,
   pluginProvidesApprovalsPage,
@@ -50,4 +52,20 @@ export function useSimpleNavDestinations(enabled: boolean): SimpleNavDestination
     }))
     : [];
   return [...primary, ...pluginPages, ...admin];
+}
+
+/**
+ * The breadcrumb for Paperclip's own approvals page: "Approvals", or, in
+ * simple mode once a plugin approvals page has taken that name, the same
+ * label as its Admin row ("Paperclip approvals" / "System approvals").
+ */
+export function useCoreApprovalsPageLabel(): string {
+  const simple = isSimpleNav();
+  const { selectedCompanyId } = useCompany();
+  const { slots } = usePluginSlots({
+    slotTypes: ["page"],
+    companyId: selectedCompanyId,
+    enabled: simple && !!selectedCompanyId,
+  });
+  return simple && pluginProvidesApprovalsPage(slots) ? coreApprovalsLabel() : "Approvals";
 }

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { NotFoundPage } from "./NotFound";
+import { isSimpleNav } from "@/lib/simple-nav";
 
 /**
  * Company-context plugin page. Renders a plugin's `page` slot at
@@ -112,8 +113,17 @@ export function PluginPage() {
     return resolveRouteSidebarSlot(flattened, pluginRoutePath) !== null;
   }, [contributions, pluginRoutePath]);
 
+  // July fork: in simple mode a plugin page is a navigation destination of its
+  // own, so it is titled by its page name and has no "System plugins" crumb
+  // (an admin page) or Back-to-dashboard link.
+  const simpleNav = isSimpleNav();
+
   useEffect(() => {
     if (!pageSlot) return;
+    if (simpleNav) {
+      setBreadcrumbs([{ label: pageSlot.displayName || pageSlot.pluginDisplayName }]);
+      return;
+    }
     if (routeSidebarActive) {
       setBreadcrumbs([{ label: resolveRouteSidebarPageTitle(pageSlot, pluginRouteSplat) }]);
       return;
@@ -122,7 +132,7 @@ export function PluginPage() {
       { label: "System plugins", href: "/company/settings/instance/plugins" },
       { label: pageSlot.pluginDisplayName },
     ]);
-  }, [pageSlot, pluginRouteSplat, setBreadcrumbs, routeSidebarActive]);
+  }, [pageSlot, pluginRouteSplat, setBreadcrumbs, routeSidebarActive, simpleNav]);
 
   if (!resolvedCompanyId) {
     if (hasInvalidCompanyPrefix) {
@@ -165,7 +175,7 @@ export function PluginPage() {
 
   return (
     <div className="space-y-4">
-      {!routeSidebarActive && (
+      {!routeSidebarActive && !simpleNav && (
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" asChild>
             <Link to={companyPrefix ? `/${companyPrefix}/dashboard` : "/dashboard"}>
