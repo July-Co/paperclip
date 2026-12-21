@@ -20325,6 +20325,8 @@ export function issueRoutes(
       if (resolved.ambiguous) throw conflict("Agent reference is ambiguous");
       if (!resolved.agent) throw notFound("Agent not found");
       const agent = resolved.agent;
+      // July fork: PAPERCLIP_AGENT_VISIBILITY=enforced hides a private agent's chat from users it is not for.
+      if ((await access.decide({ actor: req.actor, action: "agent:read", resource: { type: "agent", companyId, agentId: agent.id } })).reason === "deny_agent_private") throw notFound("Agent not found");
       const existing = await svc.getConversation(companyId, agent.id, req.actor.userId);
       if (existing && !(await assertIssueReadAllowed(req, res, existing))) return;
       if (existing || method === "get") {

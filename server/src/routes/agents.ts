@@ -1285,7 +1285,9 @@ export function agentRoutes(
   async function assertAgentReadAllowed(req: Request, res: Response, agent: { id: string; companyId: string }) {
     const decision = await decideAgentRead(req, agent);
     if (decision.allowed) return true;
-    res.status(403).json({ error: "Agent is outside this actor's authorization boundary" });
+    // July fork: a private agent the user may not see is "not found", not "forbidden".
+    if (decision.reason === "deny_agent_private") res.status(404).json({ error: "Agent not found" });
+    else res.status(403).json({ error: "Agent is outside this actor's authorization boundary" });
     return false;
   }
 

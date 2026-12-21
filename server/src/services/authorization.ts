@@ -55,6 +55,7 @@ import { logger } from "../middleware/logger.js";
 import { normalizeAgentPermissions } from "../lib/agent-permissions.js";
 import { grantsForHumanRole, normalizeHumanRole } from "./company-member-roles.js";
 import { isRunPhaseActive, measureRunPhase, type ExecutionPhase } from "./execution-preparation-timing.js";
+import { agentOwnScopeIssueSqlCondition, boardAgentVisibilityIssueSqlCondition, decideAgentOwnScope, decideBoardAgentVisibility } from "./july-access-scopes.js";
 
 function measureWorkspaceAuthorization<T>(phase: Extract<ExecutionPhase, `authorization.${string}`>, work: () => T | Promise<T>): T | Promise<T> {
   return isRunPhaseActive("workspace.access.task_authorization") || isRunPhaseActive("workspace.access.authorization")
@@ -177,6 +178,7 @@ export type AuthorizationDecision = {
     | "deny_issue_private"
     | "deny_dashboard_conversation_private"
     | "deny_project_private"
+    | "deny_agent_private"
     | "deny_scope"
     | "deny_unsupported_action";
   grant?: {
@@ -232,6 +234,7 @@ const PLAIN_DELEGATED_USER_DENIALS: Record<AuthorizationDenialReason, (subject: 
   deny_issue_private: (subject) => `${subject} cannot see this private task.`,
   deny_dashboard_conversation_private: (subject) => `${subject} cannot see this personal dashboard conversation.`,
   deny_project_private: (subject) => `${subject} cannot see this private project.`,
+  deny_agent_private: (subject) => `${subject} cannot see this private agent.`,
   inbox_target_user_unresolved: () => "Paperclip could not tell whose inbox this is.",
   inbox_management_disabled: () => "This person has turned off agent management of their inbox.",
   inbox_agent_not_allowed: () => "This agent is not on the list of agents this person allows to manage their inbox.",
@@ -490,7 +493,7 @@ async function isAgentInSubtree(
   );
 }
 
-async function scopeAllows(
+export async function scopeAllows(
   db: Db | DbTransaction,
   companyId: string,
   grantScope: Record<string, unknown> | null,
@@ -802,6 +805,15 @@ export async function readInstanceAdmin(db: Db | DbTransaction, userId: string):
 }
 
 export async function issueReadSqlCondition(db: Db | DbTransaction, actor: AuthorizationActor): Promise<SQL<boolean>> {
+  // July fork: opt-in narrowing (PAPERCLIP_AGENT_SCOPE, PAPERCLIP_AGENT_VISIBILITY); null when off.
+  const base = await upstreamIssueReadSqlCondition(db, actor);
+  const julyLimits = [agentOwnScopeIssueSqlCondition(actor), await boardAgentVisibilityIssueSqlCondition(db, actor, {
+    scopeAllows, isInstanceAdmin: (userId) => readOncePerRequest(`admin:${userId}`, () => readInstanceAdmin(db, userId)),
+  })].filter((condition): condition is SQL<boolean> => condition !== null);
+  return julyLimits.length ? sql<boolean>`(${sql.join([base, ...julyLimits], sql` and `)})` : base;
+}
+
+async function upstreamIssueReadSqlCondition(db: Db | DbTransaction, actor: AuthorizationActor): Promise<SQL<boolean>> {
   const personal = dashboardConversationCondition(actor);
   if (actor.authorizingUserId) return sql<boolean>`(${personal} and ${issuePrivacyCondition(actor)})`;
   if (issuePrivacyMode() !== "enforce") return personal;
@@ -2165,6 +2177,8 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
           explanation: "Allowed because the actor is an instance admin.",
         });
       }
+      const julyVisibilityDecision = await decideBoardAgentVisibility({ db, actor: input.actor, action: input.action, resource: input.resource, scopeAllows });
+      if (julyVisibilityDecision) return julyVisibilityDecision;
       if (input.action === "attention:route") {
         const membership = await getActiveMembership(companyId, "user", input.actor.userId ?? "");
         if (membership?.membershipRole === "owner" || membership?.membershipRole === "admin") {
@@ -2456,6 +2470,9 @@ function createAuthorizationService(db: Db | DbTransaction, readSnapshot?: ReadA
       });
       if (taskBridgeDecision) return taskBridgeDecision;
     }
+
+    const julyOwnScopeDecision = await decideAgentOwnScope({ db, actor: input.actor, actorAgentId, action: input.action, resource: input.resource });
+    if (julyOwnScopeDecision) return julyOwnScopeDecision;
 
     const trustResolution = await resolveActorTrust({
       actorAgent,
