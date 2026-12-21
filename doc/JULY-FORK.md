@@ -20,12 +20,26 @@ Keep this list current; it is what to look at when moving to a new tag.
 
 | File | Change |
 | --- | --- |
-| `server/src/ui-branding.ts` | Product branding from `PAPERCLIP_BRAND_*` and the nav mode from `PAPERCLIP_NAV_MODE` (additive; worktree branding unchanged) |
+| `server/src/ui-branding.ts` | Product branding from `PAPERCLIP_BRAND_*` (incl. the company noun) and the nav mode from `PAPERCLIP_NAV_MODE` (additive; worktree branding unchanged) |
 | `server/src/static-index-html.ts` | `readBrandedSiteManifest()` |
-| `server/src/app.ts` | One helper and two `staticUi.get("/site.webmanifest", ...)` lines (static and vite-dev UI modes) |
+| `server/src/app.ts` | One helper and two `staticUi.get("/site.webmanifest", ...)` lines (static and vite-dev UI modes); `api.use(memberScopeGuard(db))` after `boardMutationGuard()`; `authDisableSignUp` passed to `healthRoutes` |
+| `server/src/index.ts` | Passes `config.authDisableSignUp` to `createApp` |
+| `server/src/routes/health.ts` | `authSignUpDisabled: true` in `/api/health` when sign-up is off |
+| `server/src/services/july-access-scopes.ts` (new) | `PAPERCLIP_AGENT_SCOPE=own` and `PAPERCLIP_AGENT_VISIBILITY=enforced` rules (decision + SQL forms) |
+| `server/src/services/authorization.ts` | Four hooks: `deny_agent_private` reason (+ its plain text), `scopeAllows` exported, `issueReadSqlCondition` wraps upstream's (renamed `upstreamIssueReadSqlCondition`) and ANDs the fork limits, one call each in `decideBase`'s board branch (after the instance-admin allow) and agent branch (after the task-bridge block) |
+| `server/src/middleware/july-member-scope.ts` (new) | `PAPERCLIP_MEMBER_SCOPE=strict` route guard and dashboard spend redaction |
+| `server/src/routes/agents.ts` | `assertAgentReadAllowed` answers 404 for `deny_agent_private` |
+| `server/src/routes/issues.ts` | Agent chat open/read (`/companies/:id/chats/:agentRef`) answers 404 for a hidden private agent |
+| `server/src/routes/dashboard.ts` | `redactDashboardSpendForMember` around the summary |
+| `server/src/__tests__/july-access-scopes.test.ts`, `july-member-scope.test.ts` (new) | Server tests for the three access limits, on and off |
 | `server/src/__tests__/ui-branding.test.ts` | Tests for the above |
-| `ui/src/lib/product-branding.ts` | `brandName()`, `brandLogoUrl()`, `hasCustomBrandName()`, `navMode()` accessors |
-| `ui/src/lib/product-branding.test.tsx` | Tests for the accessors, title and lockup |
+| `ui/src/lib/product-branding.ts` | `brandName()`, `brandLogoUrl()`, `hasCustomBrandName()`, `navMode()`, `companyNoun()`, `companyNounPlural()`, `hasCustomCompanyNoun()`, `withIndefiniteArticle()` accessors |
+| `ui/src/lib/product-branding.test.tsx` | Tests for the accessors, title, lockup, empty-state graphic and loading spinner |
+| `ui/src/components/EmptyState.tsx`, `AnimatedPaperclipIcon.tsx` | No Paperclip mark under a brand: brand logo or nothing; neutral spinner |
+| `ui/src/components/SidebarCompanyMenu.tsx`, `CompanySwitcher.tsx`, `ui/src/App.tsx` (start page), `ui/src/pages/CompanySettings.tsx` | Company noun |
+| `ui/src/api/health.ts`, `ui/src/pages/Auth.tsx` (+ test) | No "Need an account? Create one" when the server reports sign-up off |
+| `ui/src/components/CommandPalette.tsx` (+ `CommandPalette.simple.test.tsx`), `ui/src/hooks/useSimpleNavDestinations.ts` (new) | Simple mode palette offers only the simple navigation's destinations |
+| About 25 files under `ui/src/{pages,components,lib}` reached from the simple navigation (task detail, task chat, Agents, agent detail, My secrets) | Literal "Paperclip" in user-visible copy replaced by `brandName()`; see "Branding" |
 | `ui/src/context/BreadcrumbContext.tsx` | Document title suffix uses `brandName()` |
 | `ui/src/components/PaperclipLockup.tsx` | Lockup renders the configured logo or name |
 | `ui/src/pages/Auth.tsx` | Sign-in / sign-up heading uses `brandName()` |
@@ -33,7 +47,7 @@ Keep this list current; it is what to look at when moving to a new tag.
 | `ui/src/components/SimpleSidebar.tsx` (new) | Renders the simple navigation |
 | `ui/src/lib/simple-nav.test.ts`, `ui/src/components/SimpleSidebar.test.tsx` (new) | Tests for the mode switch, role-gated Admin, plugin rows |
 | `ui/src/components/Sidebar.tsx`, `Sidebar.production.tsx` | One `isSimpleNav()` dispatch each |
-| `ui/src/components/MobileBottomNav.tsx` (+ test) | Simple-mode bottom bar (same items as the sidebar; a plugin approvals page takes the Approvals tab) |
+| `ui/src/components/MobileBottomNav.tsx` (+ test) | Simple-mode bottom bar (the sidebar's primary items except Chat; a plugin approvals page takes the Approvals tab) |
 | `ui/src/components/CompanySettingsSidebar.tsx`, `access/CompanySettingsNav.tsx` (+ test) | Settings nav skips `SIMPLE_NAV_HIDDEN_SETTINGS`; "Back to app" goes to the Inbox |
 | `ui/src/components/SidebarAccountMenu.tsx`, `SidebarCompanyMenu.tsx` | Simple mode drops Settings, Invite, Documentation, feedback, Create organization |
 | `ui/src/components/BoardDialogs.tsx`, `Layout.tsx` | Simple mode skips the GitHub star prompt and the announcement card |
@@ -98,6 +112,8 @@ reproduce upstream exactly, byte for byte in the served HTML.
 | `PAPERCLIP_BRAND_LOGO_URL` | unset (Paperclip SVG lockup) | Image shown in place of the Paperclip lockup |
 | `PAPERCLIP_BRAND_FAVICON_URL` | unset (bundled `/favicon.*`) | Replaces the favicon links. A worktree preview (`PAPERCLIP_IN_WORKTREE=true`) keeps its generated favicon |
 | `PAPERCLIP_BRAND_PRIMARY_COLOR` | unset (upstream monochrome tokens) | Hex colour (`#rgb` or `#rrggbb`) for `--primary` and `--sidebar-primary` in both themes; the matching `-foreground` is picked for contrast |
+| `PAPERCLIP_BRAND_COMPANY_NOUN` | unset (each place keeps its word: "Organization", "organizations", "Company") | What the UI calls a company, e.g. `Department`. Written as `<meta name="paperclip-brand-company-noun">`; read by `companyNoun(fallback)`, which takes the fallback's case. Display text only: identifiers, routes and API fields keep "company" |
+| `PAPERCLIP_BRAND_COMPANY_NOUN_PLURAL` | derived (`Department` -> `Departments`, `Agency` -> `Agencies`, `Branch` -> `Branches`) | Plural, when the derived one is wrong. Ignored without the singular |
 
 URLs must be `https://`/`http://`, root-relative (`/brand/logo.svg`) or
 `data:image/...`; anything else is ignored.
@@ -110,10 +126,44 @@ block, and the name into the title. The UI reads the meta tags through
 `ui/src/lib/product-branding.ts` (`brandName()`). Nothing is baked in at build
 time, so one image serves any brand.
 
+With a brand name (or logo) set, empty states (`EmptyState`, e.g. the empty
+Inbox) show the brand logo or nothing instead of the Paperclip artwork, and the
+full-page loading state (`PaperclipLoading`) is a neutral spinner instead of
+the animated paperclip.
+
+Company noun, covered: the organization switcher (trigger label, "Select
+…", list heading, "Couldn't load …", "No …", "Create …", "Manage …" in the
+legacy switcher), the no-company start page (title, line, button; with a noun
+set this English text replaces the translated one), and Settings → General
+(breadcrumb fallback, "… name" field and hint, description hint and
+placeholder, "No … selected", archive text and button). Not covered: Members
+and invite pages, onboarding wizard, import/export, Cloud copy, and other
+"organization"/"company" words elsewhere (about 60 places).
+
+Sign-up: when sign-up is off (`PAPERCLIP_AUTH_DISABLE_SIGN_UP=true`, or
+`auth.disableSignUp` in the config file) `/api/health` carries
+`authSignUpDisabled: true` (anonymous callers included) and the sign-in page
+leaves out "Need an account? Create one". With sign-up on the response and
+page are upstream's.
+
+Literal "Paperclip" in the UI: the user-visible copy on the pages the simple
+navigation offers an ordinary member (task detail and its run ledger,
+recovery, blocked/retry notices, interaction cards, task chat transcript
+labels, chat delivery banner, Agents list, agent detail, My secrets) uses
+`brandName()`. Kept on purpose: "Paperclip Labs" (who receives shared
+feedback), "Paperclip GitHub App" (the real app's name), adapter names such as
+"Paperclip Runner", strings matched against server-written text
+(`successful-run-handoff.ts`, `system-notice-humanizer.ts`,
+`task-chat/adjacent-errors.ts`), and the setup prompt sent to agents. A
+heuristic count (`grep -w Paperclip` in non-test `ui/src` files, minus
+comments, imports and the lucide `Paperclip` icon) went from 801 to 736 lines
+(184 files). Text the server writes into tasks (system notices such as
+"Paperclip tried to continue this task…") is not converted.
+
 Not covered yet: the apple-touch and Android PWA icons (PNG files in
-`ui/public/`), the animated loading paperclip, the `PaperclipMark` used by the
-GitHub star prompt, and several hundred other literal "Paperclip" strings in
-the UI (convert them to `brandName()` incrementally).
+`ui/public/`), the `PaperclipMark` used by the GitHub star prompt, and the
+remaining literal "Paperclip" strings in pages the simple navigation does not
+offer (convert them to `brandName()` incrementally).
 
 ## Navigation mode
 
@@ -133,11 +183,12 @@ navigation, and a direct URL still works (subject to the usual server checks).
 | Simple-mode navigation | Contents |
 | --- | --- |
 | Header | Organization switcher (upstream's, unchanged text); no Create organization or Invite people |
-| Primary (everyone) | New Task button, then Inbox (`/decisions`, "what needs me", attention count), Tasks, Agents, Approvals (pending count; see below), then one row per routed plugin page (unless the plugin has its own `sidebar` slot), then plugin `sidebar` slots and launchers, then `sidebarPanel` slots |
+| Primary (everyone) | New Task button, then Inbox (`/decisions`, "what needs me", attention count), Chat (`/chats`, unread count), Tasks, Agents, Approvals (pending count; see below), then one row per routed plugin page (unless the plugin has its own `sidebar` slot), then plugin `sidebar` slots and launchers, then `sidebarPanel` slots |
 | Admin (collapsed; owner/admin of the selected company, instance admin, or the local trusted board) | Dashboard, Costs, Activity, Routines, Artifacts, Members, Secrets, Plugins (System plugins), Settings. Rows whose page is in `PAPERCLIP_HIDDEN_SETTINGS` are left out |
 | Settings sidebar / mobile settings tabs | Upstream's, minus Environments, Adapters, Experimental, Import, Export |
 | Account menu | Profile, theme, sign out; no Settings, Invite, Documentation, Share feedback |
-| Mobile bottom bar | Inbox, Tasks, New task, Agents, Approvals |
+| Mobile bottom bar | Inbox, Tasks, New task, Agents, Approvals (five slots; Chat is in the sidebar) |
+| Command palette (Cmd/Ctrl+K) | Pages: exactly the rows above that this user sees (primary rows, plugin page rows, and the Admin rows for owners/admins); Actions: Create new task only; no Projects groups. Task and agent search results and "Search all" stay |
 | Home (company root, switching company, "Back to app") | Inbox |
 
 A plugin approvals page: when an installed plugin has a routed `page` slot
@@ -151,19 +202,182 @@ mobile bar's Approvals tab opens the plugin page. The manifest has no field
 for "replaces a core page", so the label people see is the signal; no plugin
 id is hard-coded. With no such plugin, nothing changes.
 
-Not shown in simple mode: Search row (Cmd/Ctrl+K still works), Chat, Recents,
+Not shown in simple mode: Search row (Cmd/Ctrl+K still works), Recents,
 pinned rows and the "More" flyout, Projects, Skills, the `/apps` catalog,
 Org, Timeline and Commentary (tabs of Activity), Goals, Cases, Status,
 Decisions, Conference Room, Workspaces, Responsibilities, the sidebar agent
-list, the GitHub star prompt and the announcement card. Not changed: the
-command palette, page-level buttons (for example "New agent" on Agents), and
+list, the GitHub star prompt and the announcement card. Not changed:
+page-level buttons (for example "New agent" on Agents), and
 the legacy shell's account and organization menus (`*.production.tsx`, used
 only when an instance turns the streamlined UI off and the user picks the
 classic workspace).
 
 Role check: `canSeeSimpleAdminNav()` reads `GET /api/cli-auth/me` (the board
 access snapshot other client gates use) and hides Admin until it loads. It is
-navigation only; the server authorizes every request as before.
+navigation only; on its own the server authorizes every request as before. To
+make the Admin pages actually refuse operators and viewers, also set
+`PAPERCLIP_MEMBER_SCOPE=strict` (see "Access limits"); the two are separate on
+purpose, so the navigation can change without changing authorization.
+
+## Access limits
+
+Three server settings that make access real rather than only hidden by the
+navigation. Each is independent and opt-in; unset (or any other value),
+authorization is upstream's. They only ever add a denial in front of
+upstream's checks; nothing they allow skips an upstream check.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `PAPERCLIP_AGENT_SCOPE` | unset (`standard`: upstream's same-company agent visibility) | `own`: an agent works only on its own tasks (below) |
+| `PAPERCLIP_MEMBER_SCOPE` | unset (upstream's role checks) | `strict`: operators and viewers get 403 on the company's administration APIs |
+| `PAPERCLIP_AGENT_VISIBILITY` | unset (private agents are listed and their tasks readable by every member) | `enforced`: a private agent is visible only to the people it is for |
+
+Code: `server/src/services/july-access-scopes.ts` (agent scope, agent
+visibility) and `server/src/middleware/july-member-scope.ts` (member scope);
+tests in `server/src/__tests__/july-access-scopes.test.ts` and
+`july-member-scope.test.ts` (each rule with the setting on, and off).
+
+### `PAPERCLIP_AGENT_SCOPE=own`
+
+Applies to every agent actor: agent API keys, run JWTs, and Paperclip's own
+machinery deciding as an agent (workspace selection, stall wake-ups, chat
+delivery). Task-bridge and skill-test keys keep their own narrower rules,
+which run first. Board users are not affected.
+
+"Own work" is a task assigned to the agent, or a chat whose agent it is
+(`issues.conversation_agent_id`).
+
+| Action | Allowed |
+| --- | --- |
+| Read, list, search, comment (`issue:read`, `issue:comment`) | Own work, its direct sub-tasks, and the direct parent of each own task. A sub-task is how an agent hands part of its work on and checks on it; the parent is where its task came from and where upstream's "direct parent report" comment goes |
+| Change (`issue:mutate`: status, fields, checkout, documents) | Own work, and unassigned direct sub-tasks of own work (a sub-task it just created). Never a task assigned to another agent or a person, idle or not |
+| Create / assign (`tasks:assign`, `project:write_workspace`) | A sub-task under own work (for itself or another agent); re-assigning a task it may change. Not a top-level task |
+| Agents (`agent:read`, `agent:wake`) | Itself only. `GET /api/companies/:id/agents` returns just the agent; another agent's record is 403 |
+| Company-wide views (`company_scope:read`) | None: company activity, costs, search, timeline, run telemetry, as for task-bridge keys and low-trust runs |
+| Everything else (projects, secrets catalog, decision queues, its own configuration) | Upstream's rules |
+
+A task it may not read answers 404 (upstream's "not visible" body); a change
+to a task it may read but not change is upstream's `issue_write_not_visible`
+403. Lists use the same rule as SQL (`issueReadSqlCondition`), so counts,
+search and pagination agree with single reads.
+
+Consequences: an agent @mentioned on another agent's task cannot read it
+(upstream's mention grant is not honoured under `own`); a wake on such a task
+finds it 404. Upstream flattens an agent's sub-task of a nested task under the
+top parent; when that parent is someone else's, the create is refused, so an
+agent creates sub-tasks under its own top-level tasks.
+
+Hooks: `decideBase` agent branch (after the task-bridge block) calls
+`decideAgentOwnScope`; `issueReadSqlCondition` ANDs
+`agentOwnScopeIssueSqlCondition`.
+
+### `PAPERCLIP_MEMBER_SCOPE=strict`
+
+A middleware mounted on the API router right after `boardMutationGuard()`.
+For a board user who is not an instance admin and not the local trusted
+board, a request to a route below answers 403
+`{ "error": "Company admin access required", "code": "company_admin_required", "details": { "area": ... } }`
+unless their role in that company is owner or admin. Agents and requests for
+companies the user is not a member of pass through to the route's own checks.
+
+| Area | Routes |
+| --- | --- |
+| Costs and spend | `/companies/:id/{costs,budgets,budget-incidents,accounting,cost-events,finance-events}/**`, `/agents/:id/budgets`, `/issues/:ref/cost-summary`; the dashboard summary's `costs` figures are zeroed (`/companies/:id/dashboard` stays readable) |
+| Activity and audit | `/companies/:id/{activity,audit,timeline}/**` (a task's own `/issues/:id/activity` stays open) |
+| Members and invites | `/companies/:id/{members,invites,join-requests,openclaw/invite-prompt}/**`, `/invites/:id/revoke` (`/companies/:id/user-directory` stays open: assignee pickers use it) |
+| Company secrets | `/companies/:id/{secrets,secret-providers,secret-provider-configs,secret-proposals,user-secret-definitions}/**`, `/secrets/:id/**`, `/secret-provider-configs/:id/**`. Not `/companies/:id/me/user-secrets` ("My secrets") |
+| Company settings | `PATCH/PUT/POST/DELETE /companies/:id`, `/companies/:id/{branding,archive,export,exports,imports,prompt-injection-prevention}/**` (`GET /companies/:id` stays open) |
+| Routines | `/companies/:id/routines/**`, `/routines/:id/**` except `GET /routines/:id` (a routine's task shows its origin), `/routine-triggers/:id/**` (not the public webhook) |
+| Plugin management | `GET /plugins`, `/plugins/{examples,install}`, `/plugins/:id`, `/plugins/:id/{enable,disable,health,logs,upgrade,config,jobs}/**`, `/plugins/:id/companies/:cid/local-folders/**`; instance-wide, so allowed for an owner/admin of any company. Plugin UI contributions, tools, bridges, actions, data, streams, dashboards and webhooks stay open (plugin pages, e.g. the approvals plugin, work for everyone) |
+
+Per-role matrix, company administration APIs (R = read, W = write, - = 403;
+"upstream" is before, "strict" after; owners and admins are unchanged):
+
+| Area | owner | admin | operator upstream -> strict | viewer upstream -> strict |
+| --- | --- | --- | --- | --- |
+| Costs, budgets, accounting | R W | R W | R W -> - | R -> - |
+| Dashboard spend figures | shown | shown | shown -> zeroed | shown -> zeroed |
+| Activity, timeline | R | R | R -> - | R -> - |
+| Agent-action audit | `audit:view_agent_actions` grant (role default: operator only) | same | R -> - | - |
+| Members list / change | `users:manage_permissions` (owner default) | - (no default grant) | - | - |
+| Invites | `users:invite` (owner, admin, operator) | R W | R W -> - | - |
+| Join requests | `joins:approve` (owner, admin) | R W | - | - |
+| Company secrets | R W | R W | R W -> - | R -> - |
+| User-secret definitions | R W | R W | - | - |
+| My secrets (`/me/user-secrets`) | R W | R W | R W (unchanged) | R (unchanged) |
+| Company settings, branding, archive, delete, import/export | W | W | W -> - | - |
+| Routines | R W | R W | R W -> - | R -> - |
+| Plugin list, config, health, logs, jobs | R | R | R -> - | R -> - |
+| Plugin install, enable, disable, configure, upgrade, uninstall | instance admin only (upstream) | same | - | - |
+
+Hooks: one `api.use(memberScopeGuard(db))` in `app.ts`, one
+`redactDashboardSpendForMember` call in `routes/dashboard.ts`. It is separate
+from `PAPERCLIP_NAV_MODE` so the navigation and authorization can change
+independently; use both together.
+
+### `PAPERCLIP_AGENT_VISIBILITY=enforced`
+
+An agent is private when `permissions.authorizationPolicy.agentVisibility.mode`
+is `"private"` (or `agentVisibility.hiddenFromDefaultDirectory` is `true`):
+the same fields upstream reads to restrict assignment
+(`evaluateAuthorizationPolicyForAssignment`). It is visible to:
+
+- owners and admins of its company, instance admins, the local trusted board;
+- a user holding a `tasks:assign` or `tasks:assign_scope` grant in that
+  company whose scope names the agent (`assigneeAgentIds`, `assigneeAgentId`,
+  `agentIds`, `targetAgentIds`, `"agent:<id>"` in `allow`, or a manager
+  subtree containing it; upstream's `scopeAllows` decides). An unscoped grant
+  (the operator role default) names nobody and does not count.
+
+Everyone else in the company: the agent is left out of agent lists
+(`agent:read`), `GET /api/agents/:id` and the agent chat route answer 404,
+assigning work to it is refused (403 `deny_agent_private`, also over a
+role-default `tasks:assign` grant), and tasks assigned to it are hidden (404,
+and left out of lists) unless the user created the task, is its assignee,
+responsible user or chat user, or has an explicit task access grant. Agents
+are not affected. A user's private-agent set is read once per request.
+
+Provisioner API (as an instance admin or a company owner with
+`users:manage_permissions`) for "agent X is for users A and B":
+
+```sh
+# 1. Make X private (and protected, so upstream's assignment rules also require a grant).
+curl -X PATCH "$PAPERCLIP/api/agents/$X/permissions" -H 'content-type: application/json' -d '{
+  "canCreateAgents": false, "canAssignTasks": false,
+  "authorizationPolicy": { "agentVisibility": { "mode": "private" }, "assignmentPolicy": { "mode": "protected" } }
+}'
+# (or pass the same "permissions": { "authorizationPolicy": ... } when creating the agent)
+
+# 2. For each of A and B: find the membership id, then set the member's grants.
+curl "$PAPERCLIP/api/companies/$COMPANY/members"            # .members[] | select(.principalId == "<userId>") | .id, .grants
+curl -X PATCH "$PAPERCLIP/api/companies/$COMPANY/members/$MEMBERSHIP_ID/permissions" -H 'content-type: application/json' -d '{
+  "grants": [ ...the member's current grants..., { "permissionKey": "tasks:assign_scope", "scope": { "assigneeAgentIds": ["'$X'", "<other private agents for this user>"] } } ]
+}'
+```
+
+`PATCH .../permissions` replaces the member's whole grant list, so send the
+current grants (from `GET .../members`) plus the one scoped grant; a user has
+at most one `tasks:assign_scope` grant per company, so list every private
+agent they may use in it. Removing an agent from that list hides it again on
+the next request. Requests need the `origin` header of the instance when made
+with a session cookie (board mutation guard).
+
+Hooks: `decideBase` board branch (after the instance-admin allow) calls
+`decideBoardAgentVisibility`; `issueReadSqlCondition` ANDs
+`boardAgentVisibilityIssueSqlCondition`; `assertAgentReadAllowed`
+(`routes/agents.ts`) maps `deny_agent_private` to 404; the agent chat route in
+`routes/issues.ts` checks `agent:read`.
+
+### What infiniagent sets
+
+On the Paperclip container: `PAPERCLIP_AGENT_SCOPE=own`,
+`PAPERCLIP_MEMBER_SCOPE=strict`, `PAPERCLIP_AGENT_VISIBILITY=enforced` (with
+`PAPERCLIP_NAV_MODE=simple`). The pods' tools `get_issue`, `add_comment` and
+`update_issue` on their own assigned task, and chat replies (a comment on the
+agent's own chat), keep working under `own`. The connector also defines
+`list_agents` and `create_issue`; called with an agent's key under `own`,
+`list_agents` returns only that agent and `create_issue` without a parent is
+refused. The scheduler uses the board connection and is unaffected.
 
 ## Building the production image
 
