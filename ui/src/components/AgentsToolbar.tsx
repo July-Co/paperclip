@@ -10,7 +10,8 @@ export interface AgentsToolbarProps {
   view: "list" | "org";
   onViewChange: (value: "list" | "org") => void;
   hideViewToggle?: boolean;
-  onNewAgent: () => void;
+  /** Omitted: no "New Agent" button (July fork: a viewer under PAPERCLIP_MEMBER_SCOPE=strict). */
+  onNewAgent?: () => void;
   filters?: ReactNode;
   orgControlsRef?: Ref<HTMLDivElement>;
   orgActions?: OrgChartActions;
@@ -33,7 +34,7 @@ export function AgentsToolbar({ query, onQueryChange, view, onViewChange, hideVi
             <div className="min-w-0 overflow-hidden"><OrgChartControls {...orgActions} /></div>
           </div>
         )}
-        <Button size="sm" variant="outline" data-toolbar-primary onClick={onNewAgent}><Plus aria-hidden />New Agent</Button>
+        {onNewAgent && <Button size="sm" variant="outline" data-toolbar-primary onClick={onNewAgent}><Plus aria-hidden />New Agent</Button>}
       </div>
     </div>
   </div>;

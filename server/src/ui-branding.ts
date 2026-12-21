@@ -233,6 +233,13 @@ export const DEFAULT_PRODUCT_NAME = "Paperclip";
  */
 export type ProductNavMode = "simple";
 
+/**
+ * PAPERCLIP_MEMBER_SCOPE=strict (server/src/middleware/july-member-scope.ts),
+ * told to the UI so it can leave out what the server will refuse an
+ * operator or viewer. Any other value (or none): upstream's role checks.
+ */
+export type ProductMemberScope = "strict";
+
 export type ProductBranding = {
   name: string | null;
   logoUrl: string | null;
@@ -240,6 +247,7 @@ export type ProductBranding = {
   primaryColor: string | null;
   primaryTextColor: string | null;
   navMode: ProductNavMode | null;
+  memberScope: ProductMemberScope | null;
   /** What the UI calls a company (PAPERCLIP_BRAND_COMPANY_NOUN, e.g. "Department"), and its plural. */
   companyNoun: string | null;
   companyNounPlural: string | null;
@@ -254,6 +262,10 @@ export function pluralizeNoun(noun: string): string {
 
 function normalizeNavMode(value: string | undefined): ProductNavMode | null {
   return nonEmpty(value)?.toLowerCase() === "simple" ? "simple" : null;
+}
+
+function normalizeMemberScope(value: string | undefined): ProductMemberScope | null {
+  return nonEmpty(value)?.toLowerCase() === "strict" ? "strict" : null;
 }
 
 function normalizeAssetUrl(value: string | undefined): string | null {
@@ -281,6 +293,7 @@ export function getProductBranding(env: NodeJS.ProcessEnv = process.env): Produc
     primaryColor,
     primaryTextColor: primaryColor ? pickReadableTextColor(primaryColor) : null,
     navMode: normalizeNavMode(env.PAPERCLIP_NAV_MODE),
+    memberScope: normalizeMemberScope(env.PAPERCLIP_MEMBER_SCOPE),
     ...companyNouns(env),
   };
 }
@@ -293,7 +306,7 @@ function companyNouns(env: NodeJS.ProcessEnv): Pick<ProductBranding, "companyNou
 
 export function isProductBrandingCustomized(branding: ProductBranding): boolean {
   return Boolean(
-    branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor || branding.navMode || branding.companyNoun,
+    branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor || branding.navMode || branding.memberScope || branding.companyNoun,
   );
 }
 
@@ -340,6 +353,9 @@ export function renderProductBrandingHead(branding: ProductBranding): string {
   }
   if (branding.navMode) {
     tags.push(`<meta name="paperclip-nav-mode" content="${branding.navMode}" />`);
+  }
+  if (branding.memberScope) {
+    tags.push(`<meta name="paperclip-member-scope" content="${branding.memberScope}" />`);
   }
   if (branding.companyNoun && branding.companyNounPlural) {
     tags.push(

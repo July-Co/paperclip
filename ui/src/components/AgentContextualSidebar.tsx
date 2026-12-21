@@ -21,6 +21,7 @@ import { usePluginSlots } from "@/plugins/slots";
 import { agentsApi } from "@/api/agents";
 import { useCompany } from "@/context/CompanyContext";
 import { queryKeys } from "@/lib/queryKeys";
+import { hiddenAgentViews, useMemberScopeLimits } from "@/lib/member-scope";
 import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
 import { MobileContextualNav, type MobileContextualNavGroup } from "./MobileContextualNav";
 import { SidebarNavItem } from "./SidebarNavItem";
@@ -82,6 +83,8 @@ function useAgentContextualNavigation({
     resolvedAgent?.companyId ?? selectedCompanyId,
   );
   const resolvedName = agentName ?? resolvedAgent?.name ?? "Agent";
+  // July fork: sections PAPERCLIP_MEMBER_SCOPE=strict refuses this user.
+  const hiddenViews = hiddenAgentViews(useMemberScopeLimits(resolvedAgent?.companyId ?? selectedCompanyId));
 
   const groups = useMemo<MobileContextualNavGroup[]>(() => {
     const result: MobileContextualNavGroup[] = [];
@@ -97,9 +100,11 @@ function useAgentContextualNavigation({
           })),
         });
       }
+      const items = section.items.filter((item) => !hiddenViews.has(item.value));
+      if (items.length === 0) continue;
       result.push({
         key: section.label,
-        items: section.items.map((item) => ({
+        items: items.map((item) => ({
           key: item.value,
           to: agentDetailHref(agentRef, item.value),
           label: labels?.[item.value] ?? item.label,
@@ -108,7 +113,7 @@ function useAgentContextualNavigation({
       });
     }
     return result;
-  }, [agentRef, labels, pluginTabs]);
+  }, [agentRef, labels, pluginTabs, hiddenViews]);
 
   return { resolvedName, groups };
 }

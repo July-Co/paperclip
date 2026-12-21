@@ -50,6 +50,7 @@ const ConfigureBuiltInAgentModal = lazy(() =>
 
 import { AGENT_FILTER_TABS } from "../lib/agent-filter-tabs";
 import { brandName } from "@/lib/product-branding";
+import { useMemberScopeLimits } from "@/lib/member-scope";
 export { AGENT_FILTER_TABS } from "../lib/agent-filter-tabs";
 type FilterTab = (typeof AGENT_FILTER_TABS)[number];
 
@@ -204,7 +205,9 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
   const [orgControlsContainer, setOrgControlsContainer] = useState<HTMLDivElement | null>(null);
   const agentChat = useAgentChatEnabled();
   const { selectedCompanyId } = useCompany();
-  const { openNewAgent } = useDialogActions();
+  const { openNewAgent: openNewAgentDialog } = useDialogActions();
+  // July fork: a viewer under PAPERCLIP_MEMBER_SCOPE=strict has no agents:create grant.
+  const openNewAgent = useMemberScopeLimits(selectedCompanyId).viewer ? undefined : openNewAgentDialog;
   const { setBreadcrumbs } = useBreadcrumbs();
   const navigate = useNavigate();
   const location = useLocation();
@@ -462,7 +465,7 @@ export function Agents({ initialView = "list" }: { initialView?: AgentsView } = 
         <EmptyState
           icon={Bot}
           message="Create your first agent to get started."
-          action="New Agent"
+          action={openNewAgent ? "New Agent" : undefined}
           onAction={openNewAgent}
         />
       )}

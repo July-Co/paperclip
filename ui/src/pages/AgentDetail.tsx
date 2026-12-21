@@ -31,6 +31,7 @@ import { instanceSettingsApi } from "../api/instanceSettings";
 import { ApiError } from "../api/client";
 import { activityApi } from "../api/activity";
 import { accessApi } from "../api/access";
+import { hiddenAgentViews, useMemberScopeLimits } from "@/lib/member-scope";
 import { issuesApi } from "../api/issues";
 import { usePanel } from "../context/PanelContext";
 import { useSidebar } from "../context/SidebarContext";
@@ -1450,9 +1451,12 @@ export function AgentOverview({
   });
   const creatorLabel = resolveAgentCreatorLabel(agent.createdByUserId, userDirectory.data?.users);
   const creatorFailed = hasHumanCreator && queryViewKind(userDirectory) === "error";
+  // July fork: no tiles for what PAPERCLIP_MEMBER_SCOPE=strict refuses this user.
+  const hiddenViews = hiddenAgentViews(useMemberScopeLimits(agent.companyId));
   const activity = useQuery({
     queryKey: [...queryKeys.activity(agent.companyId), "agent-overview", agent.id],
     queryFn: () => activityApi.list(agent.companyId, { agentId: agent.id, limit: OVERVIEW_ACTIVITY_LIMIT }),
+    enabled: !hiddenViews.has("activity"),
   });
   const now = Date.now();
   const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
@@ -1466,13 +1470,13 @@ export function AgentOverview({
   return (
     <div className="flex flex-col gap-(--agent-detail-band-gap)">
       <div className="grid grid-cols-1 gap-(--agent-detail-module-gap) sm:grid-cols-2 lg:grid-cols-4">
-        <AgentMetricTile
+        {!hiddenViews.has("activity") && <AgentMetricTile
           icon={ActivityIcon}
           value={activity.isLoading ? "–" : formatWindowCount(activityThisWeek)}
           label="Activity"
           description="Events this week"
           to={agentDetailHref(agentRef, "activity")}
-        />
+        />}
         <AgentMetricTile
           icon={PlayCircle}
           value={formatWindowCount(runsThisWeek)}
@@ -1480,20 +1484,20 @@ export function AgentOverview({
           description={`${formatWindowCount(recentFailures)} failed in the last 2 days`}
           to={agentDetailHref(agentRef, "runs")}
         />
-        <AgentMetricTile
+        {!hiddenViews.has("costs") && <AgentMetricTile
           icon={ReceiptText}
           value={formatCents(spent)}
           label="Costs"
           description="Month to date"
           to={agentDetailHref(agentRef, "costs")}
-        />
-        <AgentMetricTile
+        />}
+        {!hiddenViews.has("budgets") && <AgentMetricTile
           icon={Gauge}
           value={budgetPercent === null ? "–" : `${budgetPercent}%`}
           label="Budget used"
           description={budgetPercent === null ? "No monthly budget set" : `of ${formatCents(budget)} this month`}
           to={agentDetailHref(agentRef, "budgets")}
-        />
+        />}
         <AgentPanel title="Profile" className="min-h-(--agent-detail-tile-min-h) sm:col-span-2" aria-label="Profile"
           meta={<span className={creatorFailed ? "text-destructive" : undefined}>
             {creatorFailed ? "Could not load creator" : creatorLabel ? `Created by ${creatorLabel} · ${formatDate(agent.createdAt)}` : `Created ${formatDate(agent.createdAt)}`}

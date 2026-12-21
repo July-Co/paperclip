@@ -8,6 +8,7 @@ import { INSTANCE_SETTINGS_PATH_PREFIX } from "@/lib/instance-settings";
 import { useLocation, useNavigate } from "@/lib/router";
 import { usePluginSlots } from "@/plugins/slots";
 import { simpleNavHidesSetting } from "@/lib/simple-nav";
+import { limitedMemberSeesSettingsPage, useMemberScopeLimits } from "@/lib/member-scope";
 
 interface CompanySettingsPluginSlotLike {
   id: string;
@@ -156,6 +157,8 @@ export function CompanySettingsNav() {
     companyId: selectedCompanyId,
     enabled: !!selectedCompanyId,
   });
+  // July fork: PAPERCLIP_MEMBER_SCOPE=strict leaves an operator or viewer only the pages they can use.
+  const { limited: limitedMember } = useMemberScopeLimits(selectedCompanyId);
 
   const visibleItems = useMemo<CompanySettingsNavItem[]>(() => {
     const pluginItems: CompanySettingsNavItem[] = companySettingsPluginSlots
@@ -169,11 +172,14 @@ export function CompanySettingsNav() {
         };
       });
 
-    return [...builtInPrefixItems, ...pluginItems, ...builtInSuffixItems].filter((item) => {
+    return [...builtInPrefixItems, ...pluginItems, ...builtInSuffixItems].map((item) =>
+      limitedMember && item.value === "secrets" ? { ...item, label: "My secrets" } : item,
+    ).filter((item) => {
       if (item.hideOnCloud && isCloud) return false;
+      if (limitedMember && !item.value.startsWith("plugin:") && !limitedMemberSeesSettingsPage(item.hiddenKey)) return false;
       return !item.hiddenKey || (!hiddenSettings.has(item.hiddenKey) && !simpleNavHidesSetting(item.hiddenKey));
     });
-  }, [companySettingsPluginSlots, hiddenSettings, isCloud]);
+  }, [companySettingsPluginSlots, hiddenSettings, isCloud, limitedMember]);
 
   const activeTab = getCompanySettingsTab(location.pathname, companySettingsPluginSlots);
 

@@ -137,6 +137,8 @@ import {
 import { HowSecretsWork, ManagedSecretGroup, SecretProvidedBy, SecretUsedBy } from "./secrets/secret-list-parts";
 import { ImportFromVaultDialog } from "./secrets/ImportFromVaultDialog";
 import { MyUserSecretsTab } from "./secrets/MyUserSecretsTab";
+import { MySecretsPage } from "./secrets/MySecretsPage";
+import { useMemberScopeLimits } from "@/lib/member-scope";
 import { ProposalsTab } from "./secrets/ProposalsTab";
 import { SecretPathName } from "./secrets/SecretPathName";
 import {
@@ -725,11 +727,23 @@ export function getAwsManagedPathPreview(input: {
 }
 
 export function Secrets() {
+  // July fork: under PAPERCLIP_MEMBER_SCOPE=strict an operator or viewer gets
+  // only their own secrets; `?tab=my-secrets` opens on that tab for others.
+  const { selectedCompanyId } = useCompany();
+  const memberLimits = useMemberScopeLimits(selectedCompanyId);
+  const [searchParams] = useSearchParams();
+  if (memberLimits.limited) return <MySecretsPage companyId={selectedCompanyId} ready={memberLimits.known} />;
+  const initialTab: SecretsTab = searchParams.get("tab") === "my-secrets" ? "my-secrets" : "secrets";
+  // Keyed so the account menu's "My secrets" link also switches an open page.
+  return <CompanySecrets key={initialTab} initialTab={initialTab} />;
+}
+
+function CompanySecrets({ initialTab }: { initialTab: SecretsTab }) {
   const queryClient = useQueryClient();
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const { pushToast } = useToastActions();
-  const [activeTab, setActiveTab] = useState<SecretsTab>("secrets");
+  const [activeTab, setActiveTab] = useState<SecretsTab>(initialTab);
   // Operator-hidden sub-tabs (UI-only; the secrets APIs stay live for agents).
   const { hidden: hiddenSettings } = useHiddenSettings();
   const hideVaultsTab = hidesCompanySection(hiddenSettings, "company.secrets.vaults");

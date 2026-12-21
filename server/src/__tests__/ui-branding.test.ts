@@ -145,6 +145,7 @@ describe("product branding", () => {
       primaryColor: null,
       primaryTextColor: null,
       navMode: null,
+      memberScope: null,
       companyNoun: null,
       companyNounPlural: null,
     });
@@ -159,6 +160,7 @@ describe("product branding", () => {
       PAPERCLIP_BRAND_PRIMARY_COLOR: "not-a-colour",
       PAPERCLIP_BRAND_LOGO_URL: "javascript:alert(1)",
       PAPERCLIP_NAV_MODE: "upstream",
+      PAPERCLIP_MEMBER_SCOPE: "standard",
       PAPERCLIP_BRAND_COMPANY_NOUN: "  ",
     }));
     const html = applyUiBranding(PRODUCT_TEMPLATE, {});
@@ -245,6 +247,18 @@ describe("product branding", () => {
     expect(html).toContain('href="/favicon.svg"');
     expect(html).not.toContain("paperclip-brand");
     expect(isProductBrandingCustomized(getProductBranding({ PAPERCLIP_NAV_MODE: "simple" }))).toBe(true);
+  });
+
+  it("tells the UI about PAPERCLIP_MEMBER_SCOPE=strict and nothing else", () => {
+    expect(getProductBranding({ PAPERCLIP_MEMBER_SCOPE: " Strict " }).memberScope).toBe("strict");
+    for (const value of [undefined, "", "standard", "strictish"]) {
+      expect(getProductBranding({ PAPERCLIP_MEMBER_SCOPE: value }).memberScope).toBeNull();
+    }
+    const html = applyUiBranding(PRODUCT_TEMPLATE, { PAPERCLIP_MEMBER_SCOPE: "strict" });
+    expect(html).toContain('<meta name="paperclip-member-scope" content="strict" />');
+    expect(html).toContain("<title>Paperclip</title>");
+    expect(html).not.toContain("paperclip-brand");
+    expect(isProductBrandingCustomized(getProductBranding({ PAPERCLIP_MEMBER_SCOPE: "strict" }))).toBe(true);
   });
 
   it("names companies with PAPERCLIP_BRAND_COMPANY_NOUN, deriving the plural unless given", () => {

@@ -30,6 +30,7 @@ import { SidebarNavItem } from "./SidebarNavItem";
 import { ContextualSidebarFrame } from "./ContextualSidebarFrame";
 import { primarySidebarStyles } from "./primary-sidebar-styles";
 import { SIMPLE_NAV_HOME_PATH, isSimpleNav, simpleNavHidesSetting } from "@/lib/simple-nav";
+import { limitedMemberSeesSettingsPage, useMemberScopeLimits } from "@/lib/member-scope";
 
 /**
  * Sandbox-provider-only plugins (e.g. E2B, exe.dev, Modal) have no per-plugin
@@ -46,7 +47,10 @@ function isSandboxProviderOnly(plugin: PluginRecord): boolean {
 export function CompanySettingsSidebar() {
   const { selectedCompanyId } = useCompany();
   const { hidden: hiddenSettings } = useHiddenSettings();
-  const showPage = (pageKey: string) => !hiddenSettings.has(pageKey) && !simpleNavHidesSetting(pageKey);
+  // July fork: under PAPERCLIP_MEMBER_SCOPE=strict an operator or viewer sees only the pages they can use.
+  const { limited: limitedMember } = useMemberScopeLimits(selectedCompanyId);
+  const showPage = (pageKey: string) => !hiddenSettings.has(pageKey) && !simpleNavHidesSetting(pageKey)
+    && (!limitedMember || limitedMemberSeesSettingsPage(pageKey));
   const showPlugins = showPage("instance.plugins");
   // Import is floored server-side on cloud-managed instances (403 cloud_managed), so the
   // nav entry is hidden rather than dead-ending. Export stays available.
@@ -103,7 +107,7 @@ export function CompanySettingsSidebar() {
         className={primarySidebarStyles.nav}
       >
         <div data-slot="contextual-sidebar-group" className={primarySidebarStyles.group}>
-          <SidebarNavItem to="/company/settings" label="General" icon={SlidersHorizontal} end />
+          {!limitedMember && <SidebarNavItem to="/company/settings" label="General" icon={SlidersHorizontal} end />}
           {showPage("instance.profile") && (
             <SidebarNavItem
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/profile`}
@@ -133,7 +137,7 @@ export function CompanySettingsSidebar() {
               />
             ))}
           {showPage("company.secrets") && (
-            <SidebarNavItem to="/company/settings/secrets" label="Secrets" icon={KeyRound} end />
+            <SidebarNavItem to="/company/settings/secrets" label={limitedMember ? "My secrets" : "Secrets"} icon={KeyRound} end />
           )}
           {showPage("instance.environments") && (
             <SidebarNavItem
@@ -143,7 +147,7 @@ export function CompanySettingsSidebar() {
               end
             />
           )}
-          <SidebarNavItem to="/company/settings/connections" label="Connections" icon={Link2} end />
+          {!limitedMember && <SidebarNavItem to="/company/settings/connections" label="Connections" icon={Link2} end />}
           {showPage("instance.access") && (
             <SidebarNavItem
               to={`${INSTANCE_SETTINGS_PATH_PREFIX}/access`}

@@ -39,6 +39,19 @@ export function navMode(): NavMode {
 }
 
 /**
+ * Member scope chosen by the operator (PAPERCLIP_MEMBER_SCOPE on the server).
+ * "strict" when the server injected `paperclip-member-scope=strict`: it then
+ * refuses company administration to operators and viewers, and the UI leaves
+ * those controls out for them (ui/src/lib/member-scope.ts). "upstream"
+ * otherwise.
+ */
+export type MemberScope = "upstream" | "strict";
+
+export function memberScope(): MemberScope {
+  return readMetaContent("paperclip-member-scope") === "strict" ? "strict" : "upstream";
+}
+
+/**
  * What the UI calls a company (PAPERCLIP_BRAND_COMPANY_NOUN on the server,
  * e.g. "Department"; the plural from PAPERCLIP_BRAND_COMPANY_NOUN_PLURAL or
  * derived by the server). Each call site passes the word it shows today, so

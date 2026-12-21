@@ -2,7 +2,11 @@
 
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CurrentBoardAccess } from "@/api/access";
+import { queryKeys } from "@/lib/queryKeys";
 import { CompanySettingsNav, getCompanySettingsTab } from "./CompanySettingsNav";
 
 const mockNavigate = vi.fn();
@@ -37,6 +41,16 @@ vi.mock("@/context/SidebarContext", () => ({
   useSidebar: () => ({ isMobile: true }),
 }));
 
+vi.mock("@/api/access", () => ({
+  accessApi: { getCurrentBoardAccess: () => new Promise(() => {}) },
+}));
+
+function withQueryClient(node: ReactNode, boardAccess?: CurrentBoardAccess) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (boardAccess) queryClient.setQueryData(queryKeys.access.currentBoardAccess, boardAccess);
+  return <QueryClientProvider client={queryClient}>{node}</QueryClientProvider>;
+}
+
 describe("CompanySettingsNav", () => {
   let container: HTMLDivElement;
   let root: Root | null = null;
@@ -70,7 +84,7 @@ describe("CompanySettingsNav", () => {
   it("includes companySettingsPluginSlots and navigates to their routes", () => {
     root = createRoot(container);
     flushSync(() => {
-      root!.render(<CompanySettingsNav />);
+      root!.render(withQueryClient(<CompanySettingsNav />));
     });
 
     const select = container.querySelector("select") as HTMLSelectElement;
@@ -92,7 +106,7 @@ describe("CompanySettingsNav", () => {
   it("navigates Export to /company/export (not /company/settings/export)", () => {
     root = createRoot(container);
     flushSync(() => {
-      root!.render(<CompanySettingsNav />);
+      root!.render(withQueryClient(<CompanySettingsNav />));
     });
 
     const select = container.querySelector("select") as HTMLSelectElement;
@@ -111,11 +125,40 @@ describe("CompanySettingsNav", () => {
     try {
       root = createRoot(container);
       flushSync(() => {
-        root!.render(<CompanySettingsNav />);
+        root!.render(withQueryClient(<CompanySettingsNav />));
       });
       const select = container.querySelector("select") as HTMLSelectElement;
       const optionTexts = Array.from(select.options).map((opt) => opt.textContent);
       expect(optionTexts).toEqual(["General", "Profile", "Members", "Billing", "Secrets", "Connections", "Access", "System plugins"]);
+    } finally {
+      meta.remove();
+    }
+  });
+
+  it("leaves an operator under PAPERCLIP_MEMBER_SCOPE=strict only their profile, plugin pages and My secrets", () => {
+    const meta = document.createElement("meta");
+    meta.setAttribute("name", "paperclip-member-scope");
+    meta.setAttribute("content", "strict");
+    document.head.appendChild(meta);
+    const access = (role: "owner" | "operator"): CurrentBoardAccess => ({
+      user: null, userId: "user-1", isInstanceAdmin: false, companyIds: ["company-1"],
+      memberships: [{ companyId: "company-1", membershipRole: role, status: "active" }], source: "session", keyId: null,
+    });
+    const options = () => Array.from((container.querySelector("select") as HTMLSelectElement).options).map((opt) => opt.textContent);
+    try {
+      root = createRoot(container);
+      flushSync(() => {
+        root!.render(withQueryClient(<CompanySettingsNav />, access("operator")));
+      });
+      expect(options()).toEqual(["Profile", "Billing", "My secrets"]);
+      flushSync(() => root?.unmount());
+      root = createRoot(container);
+      flushSync(() => {
+        root!.render(withQueryClient(<CompanySettingsNav />, access("owner")));
+      });
+      expect(options()).toContain("General");
+      expect(options()).toContain("Secrets");
+      expect(options()).toContain("Members");
     } finally {
       meta.remove();
     }
