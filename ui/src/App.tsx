@@ -48,6 +48,7 @@ import { useCloudInstance } from "./hooks/useCloudInstance";
 import { useStreamlinedUiEnabled } from "./hooks/useStreamlinedUiEnabled";
 import { cloudStackCreateUrl } from "./lib/cloudLinks";
 import { navigateTopLevel } from "@/lib/browserNavigation";
+import { companyNoun, hasCustomCompanyNoun, withIndefiniteArticle } from "./lib/product-branding";
 
 const AuthPage = lazy(() => import("./pages/Auth").then((module) => ({ default: module.AuthPage })));
 const BoardClaimPage = lazy(() => import("./pages/BoardClaim").then((module) => ({ default: module.BoardClaimPage })));
@@ -750,10 +751,12 @@ function NoCompaniesStartPage() {
     <div className="mx-auto max-w-xl py-10">
       <div className="rounded-lg border border-border bg-card p-6">
         <h1 className="text-xl font-semibold">
-          {t("app.noCompanies.title", { defaultValue: "Create your first organization" })}
+          {hasCustomCompanyNoun() ? `Create your first ${companyNoun("organization")}` : t("app.noCompanies.title", { defaultValue: "Create your first organization" })}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {t("app.noCompanies.description", { defaultValue: "Get started by creating an organization." })}
+          {hasCustomCompanyNoun()
+            ? `Get started by creating ${withIndefiniteArticle(companyNoun("organization"))}.`
+            : t("app.noCompanies.description", { defaultValue: "Get started by creating an organization." })}
         </p>
         <div className="mt-4">
           {/* Same as the onboarding route: no Cloud origin means nowhere to
@@ -773,7 +776,7 @@ function NoCompaniesStartPage() {
                   : openOnboarding()
               }
             >
-              {t("app.noCompanies.newCompany", { defaultValue: "New Organization" })}
+              {hasCustomCompanyNoun() ? `New ${companyNoun("Organization")}` : t("app.noCompanies.newCompany", { defaultValue: "New Organization" })}
             </Button>
           )}
         </div>

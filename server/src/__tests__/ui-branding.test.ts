@@ -145,6 +145,8 @@ describe("product branding", () => {
       primaryColor: null,
       primaryTextColor: null,
       navMode: null,
+      companyNoun: null,
+      companyNounPlural: null,
     });
     expect(isProductBrandingCustomized(empty)).toBe(false);
     expect(getProductBranding({ PAPERCLIP_BRAND_NAME: "  Paperclip " }).name).toBeNull();
@@ -157,6 +159,7 @@ describe("product branding", () => {
       PAPERCLIP_BRAND_PRIMARY_COLOR: "not-a-colour",
       PAPERCLIP_BRAND_LOGO_URL: "javascript:alert(1)",
       PAPERCLIP_NAV_MODE: "upstream",
+      PAPERCLIP_BRAND_COMPANY_NOUN: "  ",
     }));
     const html = applyUiBranding(PRODUCT_TEMPLATE, {});
     expect(html).toContain("<title>Paperclip</title>");
@@ -242,6 +245,20 @@ describe("product branding", () => {
     expect(html).toContain('href="/favicon.svg"');
     expect(html).not.toContain("paperclip-brand");
     expect(isProductBrandingCustomized(getProductBranding({ PAPERCLIP_NAV_MODE: "simple" }))).toBe(true);
+  });
+
+  it("names companies with PAPERCLIP_BRAND_COMPANY_NOUN, deriving the plural unless given", () => {
+    expect(getProductBranding({ PAPERCLIP_BRAND_COMPANY_NOUN: " Department " })).toMatchObject({
+      companyNoun: "Department", companyNounPlural: "Departments",
+    });
+    expect(getProductBranding({ PAPERCLIP_BRAND_COMPANY_NOUN: "Agency" }).companyNounPlural).toBe("Agencies");
+    expect(getProductBranding({ PAPERCLIP_BRAND_COMPANY_NOUN: "Branch" }).companyNounPlural).toBe("Branches");
+    expect(getProductBranding({ PAPERCLIP_BRAND_COMPANY_NOUN: "Team", PAPERCLIP_BRAND_COMPANY_NOUN_PLURAL: "Crews" }).companyNounPlural).toBe("Crews");
+    expect(getProductBranding({ PAPERCLIP_BRAND_COMPANY_NOUN_PLURAL: "Crews" })).toMatchObject({ companyNoun: null, companyNounPlural: null });
+    const html = applyUiBranding(PRODUCT_TEMPLATE, { PAPERCLIP_BRAND_COMPANY_NOUN: "Dept <x>" });
+    expect(html).toContain('<meta name="paperclip-brand-company-noun" content="Dept &lt;x&gt;" />');
+    expect(html).toContain('<meta name="paperclip-brand-company-noun-plural" content="Dept &lt;x&gt;s" />');
+    expect(html).toContain("<title>Paperclip</title>");
   });
 
   it("renders no head tags for default branding", () => {

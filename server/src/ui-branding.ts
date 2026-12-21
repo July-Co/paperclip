@@ -240,7 +240,17 @@ export type ProductBranding = {
   primaryColor: string | null;
   primaryTextColor: string | null;
   navMode: ProductNavMode | null;
+  /** What the UI calls a company (PAPERCLIP_BRAND_COMPANY_NOUN, e.g. "Department"), and its plural. */
+  companyNoun: string | null;
+  companyNounPlural: string | null;
 };
+
+/** "Department" -> "Departments", "Agency" -> "Agencies", "Branch" -> "Branches". */
+export function pluralizeNoun(noun: string): string {
+  if (/[^aeiou]y$/i.test(noun)) return `${noun.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/i.test(noun)) return `${noun}es`;
+  return `${noun}s`;
+}
 
 function normalizeNavMode(value: string | undefined): ProductNavMode | null {
   return nonEmpty(value)?.toLowerCase() === "simple" ? "simple" : null;
@@ -271,12 +281,19 @@ export function getProductBranding(env: NodeJS.ProcessEnv = process.env): Produc
     primaryColor,
     primaryTextColor: primaryColor ? pickReadableTextColor(primaryColor) : null,
     navMode: normalizeNavMode(env.PAPERCLIP_NAV_MODE),
+    ...companyNouns(env),
   };
+}
+
+function companyNouns(env: NodeJS.ProcessEnv): Pick<ProductBranding, "companyNoun" | "companyNounPlural"> {
+  const noun = nonEmpty(env.PAPERCLIP_BRAND_COMPANY_NOUN)?.slice(0, 40) ?? null;
+  if (!noun) return { companyNoun: null, companyNounPlural: null };
+  return { companyNoun: noun, companyNounPlural: nonEmpty(env.PAPERCLIP_BRAND_COMPANY_NOUN_PLURAL)?.slice(0, 40) ?? pluralizeNoun(noun) };
 }
 
 export function isProductBrandingCustomized(branding: ProductBranding): boolean {
   return Boolean(
-    branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor || branding.navMode,
+    branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor || branding.navMode || branding.companyNoun,
   );
 }
 
@@ -323,6 +340,12 @@ export function renderProductBrandingHead(branding: ProductBranding): string {
   }
   if (branding.navMode) {
     tags.push(`<meta name="paperclip-nav-mode" content="${branding.navMode}" />`);
+  }
+  if (branding.companyNoun && branding.companyNounPlural) {
+    tags.push(
+      `<meta name="paperclip-brand-company-noun" content="${escapeHtmlAttribute(branding.companyNoun)}" />`,
+      `<meta name="paperclip-brand-company-noun-plural" content="${escapeHtmlAttribute(branding.companyNounPlural)}" />`,
+    );
   }
   return tags.join("\n");
 }

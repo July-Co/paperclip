@@ -35,6 +35,7 @@ import {
   ToggleField,
 } from "../components/agent-config-primitives";
 import { InstanceGeneralSettings } from "./InstanceGeneralSettings";
+import { companyNoun, withIndefiniteArticle } from "@/lib/product-branding";
 
 export function CompanySettings() {
   const {
@@ -243,7 +244,7 @@ export function CompanySettings() {
 
   useEffect(() => {
     setBreadcrumbs([
-      { label: selectedCompany?.name ?? "Company", href: "/dashboard" },
+      { label: selectedCompany?.name ?? companyNoun("Company"), href: "/dashboard" },
       { label: "Settings" }
     ]);
   }, [setBreadcrumbs, selectedCompany?.name]);
@@ -251,7 +252,7 @@ export function CompanySettings() {
   if (!selectedCompany) {
     return (
       <div className="text-sm text-muted-foreground">
-        No organization selected. Select an organization from the switcher above.
+        No {companyNoun("organization")} selected. Select {withIndefiniteArticle(companyNoun("organization"))} from the switcher above.
       </div>
     );
   }
@@ -276,7 +277,7 @@ export function CompanySettings() {
           General
         </div>
         <div className="space-y-3">
-          <Field label="Organization name" hint="The display name for your organization.">
+          <Field label={`${companyNoun("Organization")} name`} hint={`The display name for your ${companyNoun("organization")}.`}>
             <input
               className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none"
               type="text"
@@ -292,13 +293,13 @@ export function CompanySettings() {
           </Field>
           <Field
             label="Description"
-            hint="Optional description shown in the organization profile."
+            hint={`Optional description shown in the ${companyNoun("organization")} profile.`}
           >
             <input
               className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none"
               type="text"
               value={description}
-              placeholder="Optional organization description"
+              placeholder={`Optional ${companyNoun("organization")} description`}
               onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
@@ -462,7 +463,7 @@ export function CompanySettings() {
         </div>
         <div className="space-y-3 bg-destructive/5 px-4 py-4">
           <p className="text-sm text-muted-foreground">
-            Archive this organization to hide it from the sidebar. This persists in
+            Archive this {companyNoun("organization")} to hide it from the sidebar. This persists in
             the database.
           </p>
           <div className="flex items-center gap-2">
@@ -486,7 +487,7 @@ export function CompanySettings() {
                 ? "Archiving..."
                 : selectedCompany.status === "archived"
                 ? "Already archived"
-                : "Archive organization"}
+                : `Archive ${companyNoun("organization")}`}
             </Button>
             {archiveMutation.error && (
               <span className="text-xs text-destructive">

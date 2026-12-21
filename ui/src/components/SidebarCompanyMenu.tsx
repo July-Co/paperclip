@@ -48,6 +48,7 @@ import { FlyoutHeader, FlyoutOptions } from "./ui/flyout";
 import { PluginOrganizationSwitcher } from "./PluginOrganizationSwitcher";
 import { useCompanyHomePath } from "@/hooks/useCompanyHomePath";
 import { isSimpleNav } from "@/lib/simple-nav";
+import { companyNoun, companyNounPlural } from "@/lib/product-branding";
 
 interface SidebarCompanyMenuProps {
   open?: boolean;
@@ -203,7 +204,7 @@ function BuiltinCompanyMenu({ open: controlledOpen, onOpenChange, showChevron = 
     hiddenSettingsLoaded &&
     !hidesCompanyPage(hiddenSettings, "company.members") &&
     !hidesCompanyPage(hiddenSettings, "company.invites");
-  const switcherNoun = "organization";
+  const switcherNoun = companyNoun("organization");
   const currentName = selectedCompany?.name ?? null;
   // Managed hosts forbid local company creation. Their extension owns that action.
   const companyCreationManaged = Boolean(useCloudInstance()) || simpleNav;
@@ -307,7 +308,7 @@ function BuiltinCompanyMenu({ open: controlledOpen, onOpenChange, showChevron = 
       >
         <FlyoutHeader className="flex h-(--organization-popover-header-height) items-center justify-between gap-2 px-3.5">
           <DropdownMenuLabel className="p-0 text-(length:--text-compact) font-semibold text-foreground">
-            Organizations
+            {companyNounPlural("Organizations")}
           </DropdownMenuLabel>
           <button
             type="button"
@@ -349,7 +350,7 @@ function BuiltinCompanyMenu({ open: controlledOpen, onOpenChange, showChevron = 
             // offer the way back.
             companyListUnavailable ? (
               <>
-                <DropdownMenuItem disabled>Couldn&apos;t load organizations</DropdownMenuItem>
+                <DropdownMenuItem disabled>Couldn&apos;t load {companyNounPlural("organizations")}</DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={(event) => {
                     // Keep the menu open so the result of the retry is visible.
@@ -362,7 +363,7 @@ function BuiltinCompanyMenu({ open: controlledOpen, onOpenChange, showChevron = 
                 </DropdownMenuItem>
               </>
             ) : (
-              <DropdownMenuItem disabled>No organizations</DropdownMenuItem>
+              <DropdownMenuItem disabled>No {companyNounPlural("organizations")}</DropdownMenuItem>
             )
           ) : null}
         </FlyoutOptions>
@@ -376,7 +377,7 @@ function BuiltinCompanyMenu({ open: controlledOpen, onOpenChange, showChevron = 
               <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
                 <Plus className="size-4" />
               </span>
-              <TruncatedText className="min-w-0 flex-1 truncate">Create organization</TruncatedText>
+              <TruncatedText className="min-w-0 flex-1 truncate">Create {companyNoun("organization")}</TruncatedText>
             </DropdownMenuItem>
           )}
           {showInvitePeople ? (

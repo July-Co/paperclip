@@ -37,3 +37,35 @@ export type NavMode = "upstream" | "simple";
 export function navMode(): NavMode {
   return readMetaContent("paperclip-nav-mode") === "simple" ? "simple" : "upstream";
 }
+
+/**
+ * What the UI calls a company (PAPERCLIP_BRAND_COMPANY_NOUN on the server,
+ * e.g. "Department"; the plural from PAPERCLIP_BRAND_COMPANY_NOUN_PLURAL or
+ * derived by the server). Each call site passes the word it shows today, so
+ * with no noun configured nothing changes. The configured word takes the
+ * fallback's case: "organization" -> "department", "Organization" ->
+ * "Department". Display text only; identifiers and API fields keep "company".
+ */
+export function companyNoun(fallback: string): string {
+  return matchCase(readMetaContent("paperclip-brand-company-noun"), fallback);
+}
+
+export function companyNounPlural(fallback: string): string {
+  return matchCase(readMetaContent("paperclip-brand-company-noun-plural"), fallback);
+}
+
+export function hasCustomCompanyNoun(): boolean {
+  return readMetaContent("paperclip-brand-company-noun") !== null;
+}
+
+function matchCase(word: string | null, fallback: string): string {
+  if (!word) return fallback;
+  if (fallback === fallback.toLowerCase()) return word.toLowerCase();
+  if (fallback === fallback.toUpperCase() && fallback.length > 1) return word.toUpperCase();
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** "an organization", "a department". */
+export function withIndefiniteArticle(word: string): string {
+  return `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+}
