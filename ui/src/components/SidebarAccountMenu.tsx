@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Flag,
+  KeyRound,
   LogOut,
   Settings,
   type LucideIcon,
@@ -30,6 +31,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { SidebarServerInfo } from "./SidebarServerInfo";
 import { TruncatedText } from "./TruncatedText";
 import { isSimpleNav } from "@/lib/simple-nav";
+import { MY_SECRETS_PATH } from "@/lib/member-scope";
 
 const INVITES_PATH = "/company/settings/members?tab=invites";
 const DOCS_URL = "https://docs.paperclip.ing/";
@@ -146,6 +148,9 @@ export function SidebarAccountMenu({
     inviteHref !== null &&
     !hidesCompanyPage(hiddenSettings, "company.members") &&
     !hidesCompanyPage(hiddenSettings, "company.invites");
+  // Simple navigation: everyone's way to their own secrets (e.g. their Claude
+  // token), whatever their role; the Secrets page opens on "My secrets".
+  const showMySecrets = simpleNav && hiddenSettingsLoaded && !hidesCompanyPage(hiddenSettings, "company.secrets");
   const [internalOpen, setInternalOpen] = useState(false);
   const { isMobile, setSidebarOpen } = useSidebar();
   const open = controlledOpen ?? internalOpen;
@@ -236,6 +241,14 @@ export function SidebarAccountMenu({
             </FlyoutHeader>
 
             <FlyoutOptions className="flex flex-col gap-0.5 border-t border-border p-2.5">
+              {showMySecrets ? (
+                <MenuAction
+                  label="My secrets"
+                  icon={KeyRound}
+                  href={MY_SECRETS_PATH}
+                  onClick={closeNavigationChrome}
+                />
+              ) : null}
               {simpleNav ? null : (
                 <MenuAction
                   label="Settings"
