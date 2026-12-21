@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type MouseEventHandler } from "react";
+import { brandName } from "../lib/product-branding";
 
 export interface Breadcrumb {
   label: string;
@@ -80,7 +81,7 @@ export function buildDocumentTitle(breadcrumbs: Breadcrumb[], companyName?: stri
         : breadcrumb.label;
     });
   const companyPart = companyName?.trim() ? [companyName.trim()] : [];
-  const parts = [...pageParts, ...companyPart, "Paperclip"];
+  const parts = [...pageParts, ...companyPart, brandName()];
   return parts.join(" • ");
 }
 

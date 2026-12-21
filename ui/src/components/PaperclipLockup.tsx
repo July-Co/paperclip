@@ -1,4 +1,6 @@
 import type { SVGProps } from "react";
+import { cn } from "../lib/utils";
+import { brandLogoUrl, brandName, hasCustomBrandName } from "../lib/product-branding";
 
 interface PaperclipLockupProps extends Omit<SVGProps<SVGSVGElement>, "children"> {
   decorative?: boolean;
@@ -20,10 +22,14 @@ const PAPERCLIP_MARK_PATH =
  */
 export function PaperclipLockup({
   decorative = false,
-  title = "Paperclip",
+  title = brandName(),
   className,
   ...rest
 }: PaperclipLockupProps) {
+  const logoUrl = brandLogoUrl();
+  if (logoUrl || hasCustomBrandName()) {
+    return <ConfiguredBrandLockup decorative={decorative} title={title} className={className} logoUrl={logoUrl} />;
+  }
   return (
     <svg
       {...rest}
@@ -46,6 +52,42 @@ export function PaperclipLockup({
       <path d="M53.7939 44V27.9941H59.7988C61.0306 27.9941 62.0618 28.2233 62.8926 28.6816C63.7305 29.14 64.3643 29.7702 64.7939 30.5723C65.2236 31.3743 65.4385 32.2839 65.4385 33.3008C65.4385 34.3249 65.2201 35.238 64.7832 36.04C64.3535 36.835 63.7161 37.4616 62.8711 37.9199C62.026 38.3711 60.9876 38.5967 59.7559 38.5967H55.7812V36.2119H59.3584C60.0817 36.2119 60.6725 36.0902 61.1309 35.8467C61.5964 35.596 61.9365 35.2523 62.1514 34.8154C62.3734 34.3714 62.4844 33.8665 62.4844 33.3008C62.4844 32.7279 62.3734 32.2266 62.1514 31.7969C61.9365 31.36 61.5964 31.0234 61.1309 30.7871C60.6725 30.5436 60.0781 30.4219 59.3477 30.4219H56.6943V44H53.7939Z" />
       <path d={PAPERCLIP_MARK_PATH} />
     </svg>
+  );
+}
+
+/**
+ * The operator's lockup (PAPERCLIP_BRAND_LOGO_URL / PAPERCLIP_BRAND_NAME):
+ * their logo image, or the product name as text when only a name is set.
+ * Sized by the same height class as the SVG lockup.
+ */
+function ConfiguredBrandLockup({
+  decorative,
+  title,
+  className,
+  logoUrl,
+}: {
+  decorative: boolean;
+  title: string;
+  className?: string;
+  logoUrl: string | null;
+}) {
+  if (logoUrl) {
+    return (
+      <img
+        src={logoUrl}
+        alt={decorative ? "" : title}
+        aria-hidden={decorative ? true : undefined}
+        className={cn("object-contain", className)}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden={decorative ? true : undefined}
+      className={cn("inline-flex items-center whitespace-nowrap font-semibold leading-none", className)}
+    >
+      {title}
+    </span>
   );
 }
 
