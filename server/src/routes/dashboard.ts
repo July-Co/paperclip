@@ -7,6 +7,7 @@ import {
   recoveryObservabilityService,
 } from "../services/recovery-observability.js";
 import { assertCompanyAccess } from "./authz.js";
+import { redactDashboardSpendForMember } from "../middleware/july-member-scope.js";
 
 function parsePositiveNumber(
   value: unknown,
@@ -28,7 +29,7 @@ export function dashboardRoutes(db: Db) {
     const companyId = req.params.companyId as string;
     assertCompanyAccess(req, companyId);
     const summary = await svc.summary(companyId);
-    res.json(summary);
+    res.json(redactDashboardSpendForMember(req, companyId, summary));
   });
 
   router.get("/companies/:companyId/recovery-observability", async (req, res) => {
