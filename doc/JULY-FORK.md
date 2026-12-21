@@ -52,6 +52,9 @@ Keep this list current; it is what to look at when moving to a new tag.
 | `ui/src/components/SidebarAccountMenu.tsx`, `SidebarCompanyMenu.tsx` | Simple mode drops Settings, Invite, Documentation, feedback, Create organization |
 | `ui/src/components/BoardDialogs.tsx`, `Layout.tsx` | Simple mode skips the GitHub star prompt and the announcement card |
 | `ui/src/lib/company-home.ts` | Simple mode's home is the Inbox |
+| `server/src/services/july-user-secret-scope.ts` (new) | `PAPERCLIP_USER_SECRETS_SCOPE=instance`: which definitions are shared, membership check, the one lookup of a person's value across companies |
+| `server/src/services/secrets.ts` | User-secret hooks for the above: `getUserSecretValue` and `getUserSecretValueById` consult it (three small helpers next to them); `resolveUserSecretValue` decrypts in the value's home company and audits under the run's (`auditCompanyId`/`auditUserSecretDefinitionId` on `SecretResolutionOptions`, used by the two `recordAccessEvent` calls in `resolveSecretValueInternal`); `listCurrentUserSecretValues`, `getUserSecretDefinitionCoverage`, `createUserSecretValueInternal`, `rotateCurrentUserSecretValue`, `updateCurrentUserSecretValue`, `removeCurrentUserSecretValue` and the Claude OAuth confirmed rotation use the value's own company |
+| `server/src/__tests__/july-user-secret-scope.test.ts` (new) | Tests for the above, on and off, including a run's adapter config resolution |
 | `doc/JULY-FORK.md` | This file |
 
 The fork must **not** change any Runner image input (see "Runner image"
@@ -372,12 +375,95 @@ Hooks: `decideBase` board branch (after the instance-admin allow) calls
 
 On the Paperclip container: `PAPERCLIP_AGENT_SCOPE=own`,
 `PAPERCLIP_MEMBER_SCOPE=strict`, `PAPERCLIP_AGENT_VISIBILITY=enforced` (with
-`PAPERCLIP_NAV_MODE=simple`). The pods' tools `get_issue`, `add_comment` and
+`PAPERCLIP_NAV_MODE=simple`), and `PAPERCLIP_USER_SECRETS_SCOPE=instance` with
+`PAPERCLIP_USER_SECRETS_INSTANCE_KEYS=CLAUDE_CODE_OAUTH_TOKEN` (see "Personal
+secrets across companies"). The pods' tools `get_issue`, `add_comment` and
 `update_issue` on their own assigned task, and chat replies (a comment on the
 agent's own chat), keep working under `own`. The connector also defines
 `list_agents` and `create_issue`; called with an agent's key under `own`,
 `list_agents` returns only that agent and `create_issue` without a parent is
 refused. The scheduler uses the board connection and is unaffected.
+
+## Personal secrets across companies
+
+Upstream keys a person's own secret ("My secrets", a `user_secret_ref`
+binding such as `CLAUDE_CODE_OAUTH_TOKEN`) by company: the definition, the
+value and the run-time lookup are all per company, so someone in three
+departments pastes and rotates their token three times.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `PAPERCLIP_USER_SECRETS_SCOPE` | unset (`company`: upstream, one value per company) | `instance`: one value per person and definition key, used in every company they are an active member of |
+| `PAPERCLIP_USER_SECRETS_INSTANCE_KEYS` | unset (every key) | Comma-separated definition keys that are shared; other keys stay per company. Ignored without the scope setting |
+
+Code: `server/src/services/july-user-secret-scope.ts` plus hooks in
+`server/src/services/secrets.ts`; tests in
+`server/src/__tests__/july-user-secret-scope.test.ts`. No schema change, no
+UI change.
+
+Design: one value, stored once. The value stays an ordinary upstream row
+(`company_secrets`, scope `user`, owner, definition) in the company where the
+person first saved it, its "home". Every company that has an active
+definition with the same key reads, shows, replaces, disables and removes
+that same row through one lookup (`findInstanceUserSecretValues`), so nothing
+is copied and nothing goes stale: a rotation in any company is what every
+company's next run gets, and "My secrets" in every company shows the same
+set/not set, "Added"/"Replaced" time and version. Considered and rejected: a
+fallback at resolution time (use another company's copy when this company
+has none). It is smaller, but "My secrets" would say "not set" where runs
+work, removal in one company would leave the other copies in use, and two
+copies could hold different tokens.
+
+Rules (with the setting on, for a shared key):
+
+- Only the person's own rows are ever looked up (`owner_user_id`); another
+  user's value is never returned, shown or writable (their secret id answers
+  404 through `/me/user-secrets/:id`).
+- The company asking must have an active definition with that key (the
+  provisioner creates it per company). No definition, or a deleted one: no
+  value there.
+- The person must be an active member of the company asking (a
+  `company_memberships` row with status `active`). Suspended, removed or
+  never a member: no value there, "My secrets" shows not set, saving answers
+  403. The home company's membership does not matter: leaving the department
+  where it was first saved does not take it away elsewhere. (Upstream
+  already fails a heartbeat run whose responsible user is not an active
+  member: "The person this agent acts for is no longer an active member of
+  this company." The fork's check also covers every other user-secret read.)
+- Saving from a second company while a value exists answers 409 (as upstream
+  does within one company); the UI offers Replace instead.
+- Remove deletes the value and any older per-company copies of that key
+  (saved before the setting was on), so no company falls back to one. Until
+  then the most recently updated copy is the one in use everywhere.
+- Audit: a read for a run is a `secret_access_events` row under the run's
+  company and that company's definition (`secret_id` points at the home row).
+  The `/me/user-secrets` activity entries are written under the company whose
+  page was used.
+
+Encryption and providers: provider configuration ("vaults") is per company
+(`company_secret_provider_configs.company_id`, checked by
+`assertSelectableProviderConfig`), while `local_encrypted` uses the one
+instance master key (`PAPERCLIP_SECRETS_MASTER_KEY(_FILE)`) with no company
+in the ciphertext. So only definitions and values that are `local_encrypted`,
+Paperclip-managed and without a provider vault are shared; the value is
+decrypted in its home company's context and needs nothing from the company
+running it. A definition using a company vault (AWS Secrets Manager etc.) or
+an external reference keeps upstream's per-company behaviour in that
+company, and a shared value cannot be given a vault (422 on save or replace
+with `providerConfigId`). The Claude Code OAuth definition is
+`local_encrypted`.
+
+Effects to know about: a company admin deleting the definition in the home
+company deletes the value there (upstream cascade), which removes it for
+every company; the person then saves it again from any company. The admin
+coverage count (`/user-secret-definitions/:id/coverage`) counts each
+member's shared value. Not covered: `secret-proposals.ts` (proposal source
+lookup by declaration) still looks only in its own company. With the key
+allowlist unset, every user-secret key is subject to the membership rule,
+including per-connection credentials (`tool_app.*`, OAuth); those keys are
+unique per company, so sharing gives them nothing, but a non-member (for
+example an instance admin acting in a company they do not belong to) can no
+longer save one. Set the allowlist to the keys you mean to share.
 
 ## Building the production image
 

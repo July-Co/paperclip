@@ -78,6 +78,12 @@ import {
 import { logActivity } from "./activity-log.js";
 import { retireTailscaleSecret } from "./connectors/tailscale/deletion.js";
 import { isTailscaleNodeState } from "./connectors/tailscale/network.js";
+import {
+  findInstanceUserSecretValues,
+  isActiveCompanyMember,
+  isInstanceScopedUserSecretDefinition,
+  userSecretsInstanceScopeEnabled,
+} from "./july-user-secret-scope.js";
 // Only a `local_encrypted` secret can hold a literal directory path, so only a
 // `local_encrypted` secret can ever name a Codex account-home directory. A
 // create or a rotate that writes a new `local_encrypted` value runs inside
@@ -672,6 +678,13 @@ type SecretResolutionOptions = {
   accessContext?: SecretConsumerContext;
   allowUserSecretScope?: boolean;
   instanceOwner?: InstanceSecretOwner;
+  /**
+   * July fork (PAPERCLIP_USER_SECRETS_SCOPE=instance): a person's value read
+   * for a run in another company is audited under that company and its
+   * definition, not the value's home company.
+   */
+  auditCompanyId?: string;
+  auditUserSecretDefinitionId?: string;
 };
 
 export type AgentSecretReadContext = {
@@ -1118,11 +1131,48 @@ export function secretService(db: Db | DbTransaction) {
     return definition;
   }
 
+  // July fork: with PAPERCLIP_USER_SECRETS_SCOPE=instance the value for a
+  // shared definition is the person's one instance-wide value (see
+  // july-user-secret-scope.ts); otherwise, upstream's per-company row.
+  async function instanceUserSecretLookup(companyId: string, ownerUserId: string, definitionId: string) {
+    if (!userSecretsInstanceScopeEnabled()) return { mode: "company" } as const;
+    const definition = await getUserSecretDefinitionById(companyId, definitionId);
+    if (!definition) return { mode: "company" } as const;
+    return findInstanceUserSecretValues(db, { companyId, ownerUserId, definition });
+  }
+
+  /** July fork: true when `secret` is the value in use for `definition`'s company. */
+  async function userSecretValueServesDefinition(
+    secret: typeof companySecrets.$inferSelect,
+    definition: typeof userSecretDefinitions.$inferSelect,
+  ) {
+    if (secret.companyId === definition.companyId) return secret.userSecretDefinitionId === definition.id;
+    if (!secret.ownerUserId) return false;
+    const shared = await findInstanceUserSecretValues(db, {
+      companyId: definition.companyId,
+      ownerUserId: secret.ownerUserId,
+      definition,
+    });
+    return shared.mode === "instance" && shared.values[0]?.id === secret.id;
+  }
+
+  /** July fork: the asking company's definition a home value from another company serves, or null. */
+  async function instanceDefinitionServedBy(companyId: string, secret: typeof companySecrets.$inferSelect) {
+    if (!userSecretsInstanceScopeEnabled() || !secret.userSecretDefinitionId) return null;
+    const home = await getUserSecretDefinitionById(secret.companyId, secret.userSecretDefinitionId);
+    if (!home) return null;
+    const local = await getUserSecretDefinitionByKey(companyId, home.key);
+    if (!local) return null;
+    return (await userSecretValueServesDefinition(secret, local)) ? local : null;
+  }
+
   async function getUserSecretValue(input: {
     companyId: string;
     ownerUserId: string;
     definitionId: string;
   }) {
+    const shared = await instanceUserSecretLookup(input.companyId, input.ownerUserId, input.definitionId);
+    if (shared.mode === "instance") return shared.values[0] ?? null;
     return db
       .select()
       .from(companySecrets)
@@ -1141,7 +1191,10 @@ export function secretService(db: Db | DbTransaction) {
     if (!secret || secret.status === "deleted" || secret.scope !== "user") {
       throw notFound("User secret value not found");
     }
-    if (secret.companyId !== companyId || secret.ownerUserId !== ownerUserId) {
+    if (secret.ownerUserId !== ownerUserId) {
+      throw notFound("User secret value not found");
+    }
+    if (secret.companyId !== companyId && !(await instanceDefinitionServedBy(companyId, secret))) {
       throw notFound("User secret value not found");
     }
     return secret;
@@ -1494,9 +1547,9 @@ export function secretService(db: Db | DbTransaction) {
       // version would abort them with a serialization failure.
       if (!readOnlyEnvironmentInspection) await Promise.all([
         recordAccessEvent({
-          companyId,
+          companyId: options?.auditCompanyId ?? companyId,
           secretId: secret.id,
-          userSecretDefinitionId: secret.userSecretDefinitionId ?? null,
+          userSecretDefinitionId: options?.auditUserSecretDefinitionId ?? secret.userSecretDefinitionId ?? null,
           secretScope: secret.scope,
           version: resolvedVersion,
           provider: providerId,
@@ -1525,9 +1578,9 @@ export function secretService(db: Db | DbTransaction) {
     } catch (err) {
       const errorCode = secretResolutionErrorCode(err);
       if (!readOnlyEnvironmentInspection) await recordAccessEvent({
-        companyId,
+        companyId: options?.auditCompanyId ?? companyId,
         secretId: secret.id,
-        userSecretDefinitionId: secret.userSecretDefinitionId ?? null,
+        userSecretDefinitionId: options?.auditUserSecretDefinitionId ?? secret.userSecretDefinitionId ?? null,
         secretScope: secret.scope,
         version: resolvedVersion,
         provider: providerId,
@@ -3113,6 +3166,16 @@ export function secretService(db: Db | DbTransaction) {
     if (definition.status !== "active") {
       throw unprocessable("User secret definition is not active");
     }
+    if (isInstanceScopedUserSecretDefinition(definition)) {
+      // July fork: an instance-wide value lives under the instance key only and
+      // belongs to an active member of the company saving it.
+      if (input.providerConfigId != null) {
+        throw unprocessable("Personal secrets shared across companies cannot use a company provider vault");
+      }
+      if (!(await isActiveCompanyMember(db, companyId, ownerUserId))) {
+        throw forbidden("Only an active member of this company can save a personal secret here");
+      }
+    }
     const existing = await getUserSecretValue({
       companyId,
       ownerUserId,
@@ -3434,7 +3497,7 @@ export function secretService(db: Db | DbTransaction) {
     }
     // The owner-scoped lookup fails closed for a cross-owner or cross-company id.
     const current = await getUserSecretValueById(companyId, ownerUserId, input.expectedSecretId);
-    if (current.userSecretDefinitionId !== definition.id) {
+    if (!(await userSecretValueServesDefinition(current, definition))) {
       throw notFound("User secret value not found");
     }
     if (current.latestVersion !== input.expectedLatestVersion) {
@@ -4217,6 +4280,16 @@ export function secretService(db: Db | DbTransaction) {
           )),
       ]);
       const memberIds = new Set(members.map((member) => member.principalId));
+      const definition = await getUserSecretDefinitionById(companyId, definitionId);
+      if (definition && isInstanceScopedUserSecretDefinition(definition)) {
+        // July fork: count each member's instance-wide value.
+        values.length = 0;
+        for (const principalId of memberIds) {
+          const shared = await findInstanceUserSecretValues(db, { companyId, ownerUserId: principalId, definition });
+          const value = shared.mode === "instance" ? shared.values[0] : undefined;
+          if (value) values.push({ status: value.status, ownerUserId: principalId });
+        }
+      }
       const configuredCount = values.filter((value) =>
         value.status === "active" && value.ownerUserId && memberIds.has(value.ownerUserId)
       ).length;
@@ -4247,9 +4320,17 @@ export function secretService(db: Db | DbTransaction) {
           ne(companySecrets.status, "deleted"),
         ));
       const valuesByDefinitionId = new Map(values.map((value) => [value.userSecretDefinitionId, value]));
-      return definitions.map((definition) => ({
-        definition,
-        secret: valuesByDefinitionId.get(definition.id) ?? null,
+      return Promise.all(definitions.map(async (definition) => {
+        // July fork: a shared definition shows the person's instance-wide value.
+        const shared = isInstanceScopedUserSecretDefinition(definition)
+          ? await findInstanceUserSecretValues(db, { companyId, ownerUserId, definition })
+          : null;
+        return {
+          definition,
+          secret: shared?.mode === "instance"
+            ? shared.values[0] ?? null
+            : valuesByDefinitionId.get(definition.id) ?? null,
+        };
       }));
     },
 
@@ -4290,7 +4371,13 @@ export function secretService(db: Db | DbTransaction) {
     ) => {
       const secret = await getUserSecretValueById(companyId, ownerUserId, secretId);
       return await (async () => {
-        await resolveUserSecretDefinition(companyId, { definitionId: secret.userSecretDefinitionId });
+        // July fork: the value's own company (its home, under instance scope).
+        const definition = await resolveUserSecretDefinition(secret.companyId, {
+          definitionId: secret.userSecretDefinitionId,
+        });
+        if (input.providerConfigId != null && isInstanceScopedUserSecretDefinition(definition)) {
+          throw unprocessable("Personal secrets shared across companies cannot use a company provider vault");
+        }
         return (await secretService(db).rotate(secret.id, input, actor));
       })();
     },
@@ -4336,15 +4423,33 @@ export function secretService(db: Db | DbTransaction) {
         .returning()
         .then((rows) => rows[0] ?? null);
       if (patch.status && patch.status !== "active" && patch.status !== secret.status) {
-        return withoutConnectionSignIn(companyId, { secretId: secret.id }, "disabling", update);
+        return withoutConnectionSignIn(secret.companyId, { secretId: secret.id }, "disabling", update);
       }
       return update();
     },
 
     removeCurrentUserSecretValue: async (companyId: string, ownerUserId: string, secretId: string) => {
       const secret = await getUserSecretValueById(companyId, ownerUserId, secretId);
-      return withoutConnectionSignIn(companyId, { secretId: secret.id }, "deleting",
+      // July fork: under instance scope removing the value removes the person's
+      // every copy of that key (legacy per-company duplicates included), so no
+      // company falls back to an older one.
+      const servedDefinition = secret.companyId === companyId
+        ? secret.userSecretDefinitionId
+          ? await getUserSecretDefinitionById(companyId, secret.userSecretDefinitionId)
+          : null
+        : await instanceDefinitionServedBy(companyId, secret);
+      const shared = servedDefinition
+        ? await findInstanceUserSecretValues(db, { companyId, ownerUserId, definition: servedDefinition })
+        : null;
+      const others = shared?.mode === "instance" ? shared.values.filter((value) => value.id !== secret.id) : [];
+      for (const other of others) await assertNoConnectionSignsInWith(other.companyId, { secretId: other.id }, "deleting");
+      const removed = await withoutConnectionSignIn(secret.companyId, { secretId: secret.id }, "deleting",
         () => secretService(db).remove(secret.id));
+      for (const other of others) {
+        await withoutConnectionSignIn(other.companyId, { secretId: other.id }, "deleting",
+          () => secretService(db).remove(other.id));
+      }
+      return removed;
     },
 
     syncUserSecretDeclarationsForTarget: async (
@@ -4517,13 +4622,18 @@ export function secretService(db: Db | DbTransaction) {
           responsibleUserId,
         });
       }
+      // July fork: an instance-wide value is decrypted in its home company and
+      // audited under the company whose run reads it.
       const resolution = await resolveSecretValueInternal(
-        companyId,
+        secret.companyId,
         secret.id,
         input.version ?? "latest",
         {
           accessContext: context ? { ...context, responsibleUserId } : undefined,
           allowUserSecretScope: true,
+          ...(secret.companyId !== companyId
+            ? { auditCompanyId: companyId, auditUserSecretDefinitionId: definition.id }
+            : {}),
         },
       );
       return {
