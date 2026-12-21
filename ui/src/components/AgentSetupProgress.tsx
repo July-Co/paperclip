@@ -17,6 +17,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { agentSetupHandoffStorageKey, storeAgentSetupHandoff, storedAgentSetupHandoff } from "@/lib/agent-setup-handoff-storage";
+import { brandName } from "@/lib/product-branding";
 
 /**
  * Live setup progress from a person's own agent. A page that offers "Set it up
@@ -152,7 +153,7 @@ export function useAgentSetupProgress({
     expired,
     error: handoffQuery.error
       ? describeError(handoffQuery.error).body
-      : accountFailed ? "Paperclip couldn’t confirm who is signed in." : null,
+      : accountFailed ? `${brandName()} couldn’t confirm who is signed in.` : null,
     /** A refresh of the checklist failed; the last one stays on screen. */
     refreshError: query.error && progress ? describeError(query.error).body : null,
     retryRefresh: () => { void query.refetch(); },

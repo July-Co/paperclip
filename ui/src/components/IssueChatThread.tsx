@@ -291,6 +291,7 @@ import { StandaloneSchemaBlockList } from "./SchemaBlockCard";
 import type { SchemaBlock } from "@paperclipai/shared";
 import { resolveCommentAttribution } from "../lib/comment-attribution";
 import { safeExternalHttpUrl } from "../lib/safe-url";
+import { brandName } from "@/lib/product-branding";
 
 interface IssueChatMessageContext {
   feedbackDataSharingPreference: FeedbackDataSharingPreference;
@@ -3547,14 +3548,14 @@ function SystemNoticeCommentContent({
       ? (agentMap?.get(runAgentId)?.name ?? null)
       : null;
     if (authorType === "system") {
-      const label = runAgentName ?? "Paperclip";
+      const label = runAgentName ?? `${brandName()}`;
       if (runAgentId && runId)
         return { label, href: `/agents/${runAgentId}/runs/${runId}` };
       return { label };
     }
     if (runAgentId && runId) {
       return {
-        label: authorName ?? runAgentName ?? "Paperclip",
+        label: authorName ?? runAgentName ?? `${brandName()}`,
         href: `/agents/${runAgentId}/runs/${runId}`,
       };
     }

@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { brandLogoUrl, hasCustomBrandName } from "@/lib/product-branding";
 
 interface EmptyStateProps {
   /** Retained for callers that supplied a section icon before the shared brand artwork. */
@@ -35,7 +36,7 @@ export function EmptyState({
     <div className="empty-state empty-state-artwork grid w-full flex-1 justify-items-center text-center" data-placement={placement}>
       <div className={cn("flex flex-col items-center justify-center gap-5", placement === "center" && "py-6")}>
         <div className="empty-state-graphic" aria-hidden="true">
-          {graphic ?? <span className="empty-state-logo" />}
+          {graphic ?? <DefaultEmptyStateGraphic />}
         </div>
         <div className="max-w-md space-y-1.5">
           {title && <p className="text-base font-semibold text-foreground">{title}</p>}
@@ -51,4 +52,15 @@ export function EmptyState({
       </div>
     </div>
   );
+}
+
+/**
+ * Upstream's Paperclip artwork, or under a configured brand (July fork) the
+ * brand's logo, or nothing: never the Paperclip mark in a branded deployment.
+ */
+function DefaultEmptyStateGraphic() {
+  const logoUrl = brandLogoUrl();
+  if (logoUrl) return <img src={logoUrl} alt="" className="h-14 w-auto max-w-48 object-contain opacity-60" />;
+  if (hasCustomBrandName()) return null;
+  return <span className="empty-state-logo" />;
 }

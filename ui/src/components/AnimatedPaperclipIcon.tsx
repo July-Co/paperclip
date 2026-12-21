@@ -1,4 +1,6 @@
 import type { SVGProps } from "react";
+import { Loader2 } from "lucide-react";
+import { brandLogoUrl, hasCustomBrandName } from "@/lib/product-branding";
 import { cn } from "../lib/utils";
 import { useBlockingPageGate } from "../hooks/usePageContentReady";
 
@@ -32,7 +34,10 @@ export function PaperclipLoading({ className }: { className?: string }) {
       role="status"
       className={cn("flex min-h-dvh w-full items-center justify-center", className)}
     >
-      <AnimatedPaperclipIcon className="h-24 w-24 text-muted-foreground" />
+      {/* July fork: a branded deployment gets a neutral spinner, not the Paperclip mark. */}
+      {hasCustomBrandName() || brandLogoUrl()
+        ? <Loader2 data-testid="brand-neutral-spinner" className="h-10 w-10 animate-spin text-muted-foreground" aria-hidden="true" />
+        : <AnimatedPaperclipIcon className="h-24 w-24 text-muted-foreground" />}
       <span className="sr-only">Loading…</span>
     </div>
   );
