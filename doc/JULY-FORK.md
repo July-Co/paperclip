@@ -20,15 +20,24 @@ Keep this list current; it is what to look at when moving to a new tag.
 
 | File | Change |
 | --- | --- |
-| `server/src/ui-branding.ts` | Product branding from `PAPERCLIP_BRAND_*` (additive; worktree branding unchanged) |
+| `server/src/ui-branding.ts` | Product branding from `PAPERCLIP_BRAND_*` and the nav mode from `PAPERCLIP_NAV_MODE` (additive; worktree branding unchanged) |
 | `server/src/static-index-html.ts` | `readBrandedSiteManifest()` |
 | `server/src/app.ts` | One helper and two `staticUi.get("/site.webmanifest", ...)` lines (static and vite-dev UI modes) |
 | `server/src/__tests__/ui-branding.test.ts` | Tests for the above |
-| `ui/src/lib/product-branding.ts` | `brandName()`, `brandLogoUrl()`, `hasCustomBrandName()` accessors |
+| `ui/src/lib/product-branding.ts` | `brandName()`, `brandLogoUrl()`, `hasCustomBrandName()`, `navMode()` accessors |
 | `ui/src/lib/product-branding.test.tsx` | Tests for the accessors, title and lockup |
 | `ui/src/context/BreadcrumbContext.tsx` | Document title suffix uses `brandName()` |
 | `ui/src/components/PaperclipLockup.tsx` | Lockup renders the configured logo or name |
 | `ui/src/pages/Auth.tsx` | Sign-in / sign-up heading uses `brandName()` |
+| `ui/src/lib/simple-nav.ts` (new) | The simple navigation: primary and Admin lists, role rule, settings it leaves out, plugin page rows |
+| `ui/src/components/SimpleSidebar.tsx` (new) | Renders the simple navigation |
+| `ui/src/lib/simple-nav.test.ts`, `ui/src/components/SimpleSidebar.test.tsx` (new) | Tests for the mode switch, role-gated Admin, plugin rows |
+| `ui/src/components/Sidebar.tsx`, `Sidebar.production.tsx` | One `isSimpleNav()` dispatch each |
+| `ui/src/components/MobileBottomNav.tsx` | Simple-mode bottom bar (same items as the sidebar) |
+| `ui/src/components/CompanySettingsSidebar.tsx`, `access/CompanySettingsNav.tsx` (+ test) | Settings nav skips `SIMPLE_NAV_HIDDEN_SETTINGS`; "Back to app" goes to the Inbox |
+| `ui/src/components/SidebarAccountMenu.tsx`, `SidebarCompanyMenu.tsx` | Simple mode drops Settings, Invite, Documentation, feedback, Create organization |
+| `ui/src/components/BoardDialogs.tsx`, `Layout.tsx` | Simple mode skips the GitHub star prompt and the announcement card |
+| `ui/src/lib/company-home.ts` | Simple mode's home is the Inbox |
 | `doc/JULY-FORK.md` | This file |
 
 The fork must **not** change any Runner image input (see "Runner image"
@@ -105,6 +114,45 @@ Not covered yet: the apple-touch and Android PWA icons (PNG files in
 `ui/public/`), the animated loading paperclip, the `PaperclipMark` used by the
 GitHub star prompt, and several hundred other literal "Paperclip" strings in
 the UI (convert them to `brandName()` incrementally).
+
+## Navigation mode
+
+`PAPERCLIP_NAV_MODE=simple` on the server container replaces upstream's app
+shell navigation with a short, fixed one. Unset (or any other value) keeps
+upstream's navigation exactly; the served HTML is then byte for byte
+upstream's. There is deliberately no per-user switch.
+
+Delivery reuses the branding mechanism: `getProductBranding()` reads the
+variable and `renderProductBrandingHead()` writes
+`<meta name="paperclip-nav-mode" content="simple">`; the UI reads it with
+`navMode()` in `ui/src/lib/product-branding.ts`. Everything simple mode shows
+is defined in `ui/src/lib/simple-nav.ts`; the render sites only branch on
+`isSimpleNav()`. Routes are untouched: "hidden" means not offered by the
+navigation, and a direct URL still works (subject to the usual server checks).
+
+| Simple-mode navigation | Contents |
+| --- | --- |
+| Header | Organization switcher (upstream's, unchanged text); no Create organization or Invite people |
+| Primary (everyone) | New Task button, then Inbox (`/decisions`, "what needs me", attention count), Tasks, Agents, Approvals (pending count), then one row per routed plugin page (unless the plugin has its own `sidebar` slot), then plugin `sidebar` slots and launchers, then `sidebarPanel` slots |
+| Admin (collapsed; owner/admin of the selected company, instance admin, or the local trusted board) | Dashboard, Costs, Activity, Routines, Artifacts, Members, Secrets, Plugins (System plugins), Settings. Rows whose page is in `PAPERCLIP_HIDDEN_SETTINGS` are left out |
+| Settings sidebar / mobile settings tabs | Upstream's, minus Environments, Adapters, Experimental, Import, Export |
+| Account menu | Profile, theme, sign out; no Settings, Invite, Documentation, Share feedback |
+| Mobile bottom bar | Inbox, Tasks, New task, Agents, Approvals |
+| Home (company root, switching company, "Back to app") | Inbox |
+
+Not shown in simple mode: Search row (Cmd/Ctrl+K still works), Chat, Recents,
+pinned rows and the "More" flyout, Projects, Skills, the `/apps` catalog,
+Org, Timeline and Commentary (tabs of Activity), Goals, Cases, Status,
+Decisions, Conference Room, Workspaces, Responsibilities, the sidebar agent
+list, the GitHub star prompt and the announcement card. Not changed: the
+command palette, page-level buttons (for example "New agent" on Agents), and
+the legacy shell's account and organization menus (`*.production.tsx`, used
+only when an instance turns the streamlined UI off and the user picks the
+classic workspace).
+
+Role check: `canSeeSimpleAdminNav()` reads `GET /api/cli-auth/me` (the board
+access snapshot other client gates use) and hides Admin until it loads. It is
+navigation only; the server authorizes every request as before.
 
 ## Building the production image
 
