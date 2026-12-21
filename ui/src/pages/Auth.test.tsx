@@ -206,6 +206,19 @@ describe("AuthPage", () => {
     });
   });
 
+  it("offers sign-up unless the server reports it disabled (July fork)", async () => {
+    const offered = await mount();
+    expect(container.textContent).toContain("Need an account?");
+    await act(async () => offered.root.unmount());
+
+    healthMock.mockResolvedValue({ status: "ok", deploymentMode: "authenticated", authSignUpDisabled: true });
+    const { root } = await mount();
+    expect(container.querySelector('input[name="email"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("Need an account?");
+    expect(Array.from(container.querySelectorAll("button")).some((button) => button.textContent === "Create one")).toBe(false);
+    await act(async () => root.unmount());
+  });
+
   it("uses new-password autocomplete in sign-up mode", async () => {
     const { root } = await mount();
 

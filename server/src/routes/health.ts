@@ -127,6 +127,8 @@ export function healthRoutes(
     deploymentMode: DeploymentMode;
     deploymentExposure: DeploymentExposure;
     authReady: boolean;
+    /** July fork: lets the sign-in page leave out "Create one" when sign-up is off. */
+    authDisableSignUp?: boolean;
     companyDeletionEnabled: boolean;
     serverInfo?: ServerInfoSnapshot;
     databaseBackupHealth?: InspectDatabaseBackupHealthOptions;
@@ -421,6 +423,7 @@ export function healthRoutes(
         commit,
         bootstrapStatus,
         bootstrapInviteActive,
+        ...(opts.authDisableSignUp ? { authSignUpDisabled: true } : {}),
         ...(redactedDatabaseBackup ? { databaseBackup: redactedDatabaseBackup } : {}),
         ...(redactedWarnings ? { warnings: redactedWarnings } : {}),
         ...(devServer ? { devServer } : {}),
@@ -447,6 +450,7 @@ export function healthRoutes(
       authReady: opts.authReady,
       bootstrapStatus,
       bootstrapInviteActive,
+      ...(opts.authDisableSignUp ? { authSignUpDisabled: true } : {}),
       features: {
         companyDeletionEnabled: opts.companyDeletionEnabled,
       },

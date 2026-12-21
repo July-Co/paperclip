@@ -224,7 +224,8 @@ export function AuthPage() {
             </Button>
           </form>
 
-          <div className="mt-5 text-sm text-muted-foreground">
+          {/* July fork: no sign-up offer when the server has sign-up turned off (PAPERCLIP_AUTH_DISABLE_SIGN_UP). */}
+          {mode === "sign_in" && healthQuery.data?.authSignUpDisabled ? null : <div className="mt-5 text-sm text-muted-foreground">
             {mode === "sign_in" ? "Need an account?" : "Already have an account?"}{" "}
             <button
               type="button"
@@ -236,7 +237,7 @@ export function AuthPage() {
             >
               {mode === "sign_in" ? "Create one" : "Sign in"}
             </button>
-          </div>
+          </div>}
         </div>
       </div>
 
