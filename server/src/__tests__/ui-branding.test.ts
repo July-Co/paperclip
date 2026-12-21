@@ -1,9 +1,16 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readBrandedSiteManifest } from "../static-index-html.js";
 import {
+  applyProductBrandingToManifest,
   applyUiBranding,
+  getProductBranding,
   getWorktreeUiBranding,
+  isProductBrandingCustomized,
   isWorktreeUiBrandingEnabled,
   renderFaviconLinks,
+  renderProductBrandingHead,
   renderRuntimeBrandingMeta,
 } from "../ui-branding.js";
 
@@ -102,5 +109,147 @@ describe("ui branding", () => {
     const defaultHtml = applyUiBranding(TEMPLATE, {});
     expect(defaultHtml).toContain('href="/favicon.svg"');
     expect(defaultHtml).not.toContain('name="paperclip-worktree-name"');
+  });
+});
+
+const PRODUCT_TEMPLATE = `<!doctype html>
+<head>
+    <meta name="apple-mobile-web-app-title" content="Paperclip" />
+    <title>Paperclip</title>
+    <!-- PAPERCLIP_RUNTIME_BRANDING_START -->
+    <!-- PAPERCLIP_RUNTIME_BRANDING_END -->
+    <!-- PAPERCLIP_FAVICON_START -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <!-- PAPERCLIP_FAVICON_END -->
+</head>
+<body>
+    <h1 id="paperclip-startup-title" class="text-lg font-semibold">Paperclip couldn’t start</h1>
+    <script>
+      title.textContent = "Paperclip couldn’t start";
+      title.textContent = "Paperclip is taking longer to load";
+    </script>
+</body>`;
+
+const MANIFEST = `${JSON.stringify({ id: "/", name: "Paperclip", short_name: "Paperclip", theme_color: "#18181b" }, null, 2)}\n`;
+
+describe("product branding", () => {
+  it("leaves every field unset by default, and treats the upstream name as the default", () => {
+    const empty = getProductBranding({});
+    expect(empty).toEqual({
+      name: null,
+      logoUrl: null,
+      faviconUrl: null,
+      primaryColor: null,
+      primaryTextColor: null,
+    });
+    expect(isProductBrandingCustomized(empty)).toBe(false);
+    expect(getProductBranding({ PAPERCLIP_BRAND_NAME: "  Paperclip " }).name).toBeNull();
+    expect(getProductBranding({ PAPERCLIP_BRAND_NAME: "   " }).name).toBeNull();
+  });
+
+  it("reproduces the upstream HTML byte for byte when nothing is configured", () => {
+    expect(applyUiBranding(PRODUCT_TEMPLATE, {})).toBe(applyUiBranding(PRODUCT_TEMPLATE, {
+      PAPERCLIP_BRAND_NAME: "Paperclip",
+      PAPERCLIP_BRAND_PRIMARY_COLOR: "not-a-colour",
+      PAPERCLIP_BRAND_LOGO_URL: "javascript:alert(1)",
+    }));
+    const html = applyUiBranding(PRODUCT_TEMPLATE, {});
+    expect(html).toContain("<title>Paperclip</title>");
+    expect(html).toContain('href="/favicon.svg"');
+    expect(html).not.toContain("paperclip-brand");
+    expect(html).not.toContain("og:");
+  });
+
+  it("normalizes the primary colour and picks a readable foreground", () => {
+    expect(getProductBranding({ PAPERCLIP_BRAND_PRIMARY_COLOR: "F60" })).toMatchObject({
+      primaryColor: "#ff6600",
+      primaryTextColor: "#111827",
+    });
+    expect(getProductBranding({ PAPERCLIP_BRAND_PRIMARY_COLOR: "#1e3a8a" }).primaryTextColor).toBe("#f8fafc");
+    expect(getProductBranding({ PAPERCLIP_BRAND_PRIMARY_COLOR: "blue" }).primaryColor).toBeNull();
+  });
+
+  it("accepts only http(s), root-relative and inline image asset URLs", () => {
+    const accepted = ["https://cdn.example.com/logo.svg", "http://localhost/logo.png", "/brand/logo.svg", "data:image/svg+xml,%3Csvg%3E"];
+    for (const url of accepted) {
+      expect(getProductBranding({ PAPERCLIP_BRAND_LOGO_URL: url }).logoUrl).toBe(url);
+    }
+    for (const url of ["javascript:alert(1)", "//evil.example/logo.svg", "ftp://example.com/x.png", "data:text/html,<b>"]) {
+      expect(getProductBranding({ PAPERCLIP_BRAND_FAVICON_URL: url }).faviconUrl).toBeNull();
+    }
+  });
+
+  it("brands the title, startup notice, favicon, metadata and colour tokens", () => {
+    const html = applyUiBranding(PRODUCT_TEMPLATE, {
+      PAPERCLIP_BRAND_NAME: "Acme Ops",
+      PAPERCLIP_BRAND_LOGO_URL: "https://cdn.example.com/acme.svg",
+      PAPERCLIP_BRAND_FAVICON_URL: "/acme.ico",
+      PAPERCLIP_BRAND_PRIMARY_COLOR: "#1e3a8a",
+    });
+    expect(html).toContain("<title>Acme Ops</title>");
+    expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Acme Ops" />');
+    expect(html).toContain(">Acme Ops couldn’t start</h1>");
+    expect(html).toContain('title.textContent = "Acme Ops couldn’t start";');
+    expect(html).toContain('title.textContent = "Acme Ops is taking longer to load";');
+    expect(html).not.toContain("Paperclip couldn’t start");
+    expect(html).toContain('<link rel="icon" href="/acme.ico" />');
+    expect(html).not.toContain('href="/favicon.svg"');
+    expect(html).toContain('<meta name="paperclip-brand-name" content="Acme Ops" />');
+    expect(html).toContain('<meta property="og:site_name" content="Acme Ops" />');
+    expect(html).toContain('<meta property="og:title" content="Acme Ops" />');
+    expect(html).toContain('<meta name="paperclip-brand-logo-url" content="https://cdn.example.com/acme.svg" />');
+    expect(html).toContain("html:root, html.dark { --primary: #1e3a8a; --primary-foreground: #f8fafc;");
+    expect(html).toContain("--sidebar-primary: #1e3a8a;");
+  });
+
+  it("escapes the name for markup and for the inline startup script", () => {
+    const html = applyUiBranding(PRODUCT_TEMPLATE, { PAPERCLIP_BRAND_NAME: `A"<b>&</script>` });
+    expect(html).toContain("<title>A&quot;&lt;b&gt;&amp;&lt;/script&gt;</title>");
+    expect(html).toContain('content="A&quot;&lt;b&gt;&amp;&lt;/script&gt;"');
+    expect(html).toContain(String.raw`title.textContent = "A\"\u003cb\u003e&\u003c/script\u003e couldn’t start";`);
+    expect(html).not.toContain("<b>");
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+  });
+
+  it("keeps the generated worktree favicon ahead of a configured brand favicon", () => {
+    const html = applyUiBranding(PRODUCT_TEMPLATE, {
+      PAPERCLIP_IN_WORKTREE: "true",
+      PAPERCLIP_WORKTREE_NAME: "paperclip-pr-432",
+      PAPERCLIP_WORKTREE_COLOR: "#4f86f7",
+      PAPERCLIP_BRAND_NAME: "Acme Ops",
+      PAPERCLIP_BRAND_FAVICON_URL: "/acme.ico",
+    });
+    expect(html).toContain("data:image/svg+xml,");
+    expect(html).not.toContain('href="/acme.ico"');
+    expect(html).toContain('name="paperclip-worktree-name"');
+    expect(html).toContain('name="paperclip-brand-name"');
+  });
+
+  it("renders no head tags for default branding", () => {
+    expect(renderProductBrandingHead(getProductBranding({}))).toBe("");
+  });
+
+  it("rewrites the web manifest name only when a custom name is configured", () => {
+    expect(applyProductBrandingToManifest(MANIFEST, {})).toBeNull();
+    const branded = applyProductBrandingToManifest(MANIFEST, { PAPERCLIP_BRAND_NAME: "Acme Ops" });
+    expect(JSON.parse(branded ?? "{}")).toEqual({
+      id: "/",
+      name: "Acme Ops",
+      short_name: "Acme Ops",
+      theme_color: "#18181b",
+    });
+  });
+
+  it("brands the real ui/public/site.webmanifest and falls through when unbranded", () => {
+    const uiPublic = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../ui/public");
+    expect(readBrandedSiteManifest(uiPublic, {})).toBeNull();
+    const branded = JSON.parse(readBrandedSiteManifest(uiPublic, { PAPERCLIP_BRAND_NAME: "Acme Ops" }) ?? "{}");
+    expect(branded.name).toBe("Acme Ops");
+    expect(branded.short_name).toBe("Acme Ops");
+    expect(branded.icons).toHaveLength(3);
+    expect(readBrandedSiteManifest(path.join(uiPublic, "missing"), { PAPERCLIP_BRAND_NAME: "Acme Ops" })).toBeNull();
   });
 });

@@ -222,7 +222,7 @@ import { adapterRoutes } from "./routes/adapters.js";
 import { managedAgentProfileRoutes } from "./routes/managed-agent-profiles.js";
 import { remoteAgentProfileRoutes } from "./routes/remote-agent-profiles.js";
 import { pluginUiStaticRoutes } from "./routes/plugin-ui-static.js";
-import { readBrandedStaticIndexHtml } from "./static-index-html.js";
+import { readBrandedSiteManifest, readBrandedStaticIndexHtml } from "./static-index-html.js";
 import { staticUiCacheControl } from "./static-ui-cache.js";
 import { staticUiCompression } from "./middleware/static-ui-compression.js";
 import { applyUiBranding } from "./ui-branding.js";
@@ -317,6 +317,19 @@ const VITE_DEV_STATIC_PATHS = new Set([
   "/site.webmanifest",
   "/sw.js",
 ]);
+
+// Serves site.webmanifest with the configured product name; without one it
+// falls through to the static file, exactly as before.
+function serveBrandedSiteManifest(uiDir: string): express.RequestHandler {
+  return (_req, res, next) => {
+    const manifest = readBrandedSiteManifest(uiDir);
+    if (manifest === null) {
+      next();
+      return;
+    }
+    res.type("application/manifest+json").set("Cache-Control", "no-cache").send(manifest);
+  };
+}
 
 export function isDatabaseConnectionUnavailableError(err: unknown): boolean {
   const error = err as { code?: unknown; message?: unknown; cause?: unknown };
@@ -1234,6 +1247,7 @@ export async function createApp(
       staticUi.get(["/", "/index.html"], (_req, res) => {
         res.type("html").set("Cache-Control", "no-cache").send(readBrandedStaticIndexHtml(uiDist));
       });
+      staticUi.get("/site.webmanifest", serveBrandedSiteManifest(uiDist));
       // Non-hashed static files (favicon.ico, manifest, robots.txt, etc.):
       // short cache so operators who swap them out see the new version
       // reasonably fast, with must-revalidate overrides for index.html and
@@ -1347,6 +1361,7 @@ export async function createApp(
     const renderViteHtml = viteHtmlRenderer;
 
     if (fs.existsSync(publicUiRoot)) {
+      staticUi.get("/site.webmanifest", serveBrandedSiteManifest(publicUiRoot));
       staticUi.use(staticUiFiles(publicUiRoot, { index: false }));
     }
     staticUi.get(/.*/, async (req, res, next) => {

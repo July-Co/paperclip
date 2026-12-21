@@ -218,13 +218,154 @@ function replaceMarkedBlock(html: string, startMarker: string, endMarker: string
   return `${before}${indentedContent}${after}`;
 }
 
+/**
+ * Operator-configurable product branding (name, logo, favicon, primary colour),
+ * read from PAPERCLIP_BRAND_* environment variables. Every field is null when
+ * its variable is unset or invalid, and the served UI is then exactly the
+ * upstream "Paperclip" UI.
+ */
+export const DEFAULT_PRODUCT_NAME = "Paperclip";
+
+export type ProductBranding = {
+  name: string | null;
+  logoUrl: string | null;
+  faviconUrl: string | null;
+  primaryColor: string | null;
+  primaryTextColor: string | null;
+};
+
+function normalizeAssetUrl(value: string | undefined): string | null {
+  const raw = nonEmpty(value);
+  if (!raw) return null;
+  // Root-relative paths, absolute http(s) URLs and inline images only; this
+  // keeps `javascript:` and other schemes out of href/src attributes.
+  if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  if (/^data:image\//i.test(raw)) return raw;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getProductBranding(env: NodeJS.ProcessEnv = process.env): ProductBranding {
+  const name = nonEmpty(env.PAPERCLIP_BRAND_NAME);
+  const primaryColor = normalizeHexColor(env.PAPERCLIP_BRAND_PRIMARY_COLOR);
+  return {
+    name: name && name !== DEFAULT_PRODUCT_NAME ? name : null,
+    logoUrl: normalizeAssetUrl(env.PAPERCLIP_BRAND_LOGO_URL),
+    faviconUrl: normalizeAssetUrl(env.PAPERCLIP_BRAND_FAVICON_URL),
+    primaryColor,
+    primaryTextColor: primaryColor ? pickReadableTextColor(primaryColor) : null,
+  };
+}
+
+export function isProductBrandingCustomized(branding: ProductBranding): boolean {
+  return Boolean(branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor);
+}
+
+export function renderProductFaviconLinks(branding: ProductBranding): string | null {
+  if (!branding.faviconUrl) return null;
+  const href = escapeHtmlAttribute(branding.faviconUrl);
+  return [
+    `<link rel="icon" href="${href}" />`,
+    `<link rel="shortcut icon" href="${href}" />`,
+  ].join("\n");
+}
+
+/**
+ * Head tags for the runtime branding block: meta tags the UI reads through
+ * ui/src/lib/product-branding.ts, link-preview (Open Graph) text, and a
+ * stylesheet that overrides the primary colour tokens of ui/src/index.css.
+ * The selectors are more specific than `:root` and `.dark`, so the override
+ * wins in both themes whatever order the stylesheets load in.
+ */
+export function renderProductBrandingHead(branding: ProductBranding): string {
+  const tags: string[] = [];
+  if (branding.name) {
+    const name = escapeHtmlAttribute(branding.name);
+    tags.push(
+      `<meta name="paperclip-brand-name" content="${name}" />`,
+      `<meta name="application-name" content="${name}" />`,
+      `<meta property="og:site_name" content="${name}" />`,
+      `<meta property="og:title" content="${name}" />`,
+    );
+  }
+  if (branding.logoUrl) {
+    tags.push(`<meta name="paperclip-brand-logo-url" content="${escapeHtmlAttribute(branding.logoUrl)}" />`);
+  }
+  if (branding.primaryColor && branding.primaryTextColor) {
+    tags.push(
+      `<meta name="paperclip-brand-primary-color" content="${branding.primaryColor}" />`,
+      [
+        '<style id="paperclip-brand-theme">',
+        `html:root, html.dark { --primary: ${branding.primaryColor}; --primary-foreground: ${branding.primaryTextColor};`,
+        ` --sidebar-primary: ${branding.primaryColor}; --sidebar-primary-foreground: ${branding.primaryTextColor}; }`,
+        "</style>",
+      ].join(""),
+    );
+  }
+  return tags.join("\n");
+}
+
+function toInlineScriptString(value: string): string {
+  return JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
+}
+
+// Exact upstream strings in ui/index.html that carry the product name, each
+// with the escaping its position needs (HTML for markup, JSON for the inline
+// startup script's string literals).
+const PRODUCT_NAME_HTML_REPLACEMENTS: Array<[string, (name: string) => string]> = [
+  ["<title>Paperclip</title>", (name) => `<title>${escapeHtmlAttribute(name)}</title>`],
+  [
+    '<meta name="apple-mobile-web-app-title" content="Paperclip" />',
+    (name) => `<meta name="apple-mobile-web-app-title" content="${escapeHtmlAttribute(name)}" />`,
+  ],
+  ['"Paperclip couldn’t start"', (name) => toInlineScriptString(`${name} couldn’t start`)],
+  ['"Paperclip is taking longer to load"', (name) => toInlineScriptString(`${name} is taking longer to load`)],
+  [">Paperclip couldn’t start<", (name) => `>${escapeHtmlAttribute(name)} couldn’t start<`],
+];
+
+function applyProductNameToHtml(html: string, branding: ProductBranding): string {
+  const name = branding.name;
+  if (!name) return html;
+  return PRODUCT_NAME_HTML_REPLACEMENTS.reduce(
+    (current, [needle, replace]) => current.replaceAll(needle, replace(name)),
+    html,
+  );
+}
+
+/**
+ * Rewrites ui/public/site.webmanifest for a custom product name. Returns null
+ * when no name is configured, so the caller serves the file unchanged.
+ */
+export function applyProductBrandingToManifest(
+  manifestJson: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const branding = getProductBranding(env);
+  if (!branding.name) return null;
+  const manifest = JSON.parse(manifestJson) as Record<string, unknown>;
+  manifest.name = branding.name;
+  manifest.short_name = branding.name;
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
 export function applyUiBranding(html: string, env: NodeJS.ProcessEnv = process.env): string {
   const branding = getWorktreeUiBranding(env);
-  const withFavicon = replaceMarkedBlock(html, FAVICON_BLOCK_START, FAVICON_BLOCK_END, renderFaviconLinks(branding));
-  return replaceMarkedBlock(
-    withFavicon,
-    RUNTIME_BRANDING_BLOCK_START,
-    RUNTIME_BRANDING_BLOCK_END,
-    renderRuntimeBrandingMeta(branding),
+  const product = getProductBranding(env);
+  // A worktree preview keeps its generated favicon so previews stay
+  // distinguishable from the deployment they were copied from.
+  const faviconLinks = branding.enabled
+    ? renderFaviconLinks(branding)
+    : (renderProductFaviconLinks(product) ?? renderFaviconLinks(branding));
+  const withFavicon = replaceMarkedBlock(html, FAVICON_BLOCK_START, FAVICON_BLOCK_END, faviconLinks);
+  const runtimeHead = [renderRuntimeBrandingMeta(branding), renderProductBrandingHead(product)]
+    .filter(Boolean)
+    .join("\n");
+  return applyProductNameToHtml(
+    replaceMarkedBlock(withFavicon, RUNTIME_BRANDING_BLOCK_START, RUNTIME_BRANDING_BLOCK_END, runtimeHead),
+    product,
   );
 }
