@@ -20,7 +20,7 @@ Keep this list current; it is what to look at when moving to a new tag.
 
 | File | Change |
 | --- | --- |
-| `server/src/ui-branding.ts` | Product branding from `PAPERCLIP_BRAND_*` (incl. the company noun) and the nav mode from `PAPERCLIP_NAV_MODE` (additive; worktree branding unchanged) |
+| `server/src/ui-branding.ts` | Product branding from `PAPERCLIP_BRAND_*` (incl. the company noun), the nav mode from `PAPERCLIP_NAV_MODE` and the member scope from `PAPERCLIP_MEMBER_SCOPE` as meta tags (additive; worktree branding unchanged) |
 | `server/src/static-index-html.ts` | `readBrandedSiteManifest()` |
 | `server/src/app.ts` | One helper and two `staticUi.get("/site.webmanifest", ...)` lines (static and vite-dev UI modes); `api.use(memberScopeGuard(db))` after `boardMutationGuard()`; `authDisableSignUp` passed to `healthRoutes` |
 | `server/src/index.ts` | Passes `config.authDisableSignUp` to `createApp` |
@@ -33,7 +33,7 @@ Keep this list current; it is what to look at when moving to a new tag.
 | `server/src/routes/dashboard.ts` | `redactDashboardSpendForMember` around the summary |
 | `server/src/__tests__/july-access-scopes.test.ts`, `july-member-scope.test.ts` (new) | Server tests for the three access limits, on and off |
 | `server/src/__tests__/ui-branding.test.ts` | Tests for the above |
-| `ui/src/lib/product-branding.ts` | `brandName()`, `brandLogoUrl()`, `hasCustomBrandName()`, `navMode()`, `companyNoun()`, `companyNounPlural()`, `hasCustomCompanyNoun()`, `withIndefiniteArticle()` accessors |
+| `ui/src/lib/product-branding.ts` | `brandName()`, `brandLogoUrl()`, `hasCustomBrandName()`, `navMode()`, `memberScope()`, `companyNoun()`, `companyNounPlural()`, `hasCustomCompanyNoun()`, `withIndefiniteArticle()` accessors |
 | `ui/src/lib/product-branding.test.tsx` | Tests for the accessors, title, lockup, empty-state graphic and loading spinner |
 | `ui/src/components/EmptyState.tsx`, `AnimatedPaperclipIcon.tsx` | No Paperclip mark under a brand: brand logo or nothing; neutral spinner |
 | `ui/src/components/SidebarCompanyMenu.tsx`, `CompanySwitcher.tsx`, `ui/src/App.tsx` (start page), `ui/src/pages/CompanySettings.tsx` | Company noun |
@@ -48,8 +48,13 @@ Keep this list current; it is what to look at when moving to a new tag.
 | `ui/src/lib/simple-nav.test.ts`, `ui/src/components/SimpleSidebar.test.tsx` (new) | Tests for the mode switch, role-gated Admin, plugin rows |
 | `ui/src/components/Sidebar.tsx`, `Sidebar.production.tsx` | One `isSimpleNav()` dispatch each |
 | `ui/src/components/MobileBottomNav.tsx` (+ test) | Simple-mode bottom bar (the sidebar's primary items except Chat; a plugin approvals page takes the Approvals tab) |
-| `ui/src/components/CompanySettingsSidebar.tsx`, `access/CompanySettingsNav.tsx` (+ test) | Settings nav skips `SIMPLE_NAV_HIDDEN_SETTINGS`; "Back to app" goes to the Inbox |
-| `ui/src/components/SidebarAccountMenu.tsx`, `SidebarCompanyMenu.tsx` | Simple mode drops Settings, Invite, Documentation, feedback, Create organization |
+| `ui/src/components/CompanySettingsSidebar.tsx`, `access/CompanySettingsNav.tsx` (+ test) | Settings nav skips `SIMPLE_NAV_HIDDEN_SETTINGS`; "Back to app" goes to the Inbox; a limited member sees only Profile, plugin settings pages and "My secrets" |
+| `ui/src/components/SidebarAccountMenu.tsx` (+ `SidebarAccountMenu.simple.test.tsx`), `SidebarCompanyMenu.tsx` | Simple mode drops Settings, Invite, Documentation, feedback, Create organization; the account menu adds "My secrets" |
+| `ui/src/lib/member-scope.ts` (new, + test) | What the UI leaves out for an operator or viewer under `PAPERCLIP_MEMBER_SCOPE=strict` (see "What the UI leaves out") |
+| `ui/src/pages/Secrets.tsx`, `ui/src/pages/secrets/MySecretsPage.tsx` (new), `Secrets.member-scope.test.tsx` (new) | `Secrets` picks the personal-only page for a limited member; upstream's page is renamed `CompanySecrets` and takes `?tab=my-secrets` as its first tab |
+| `ui/src/components/AgentContextualSidebar.tsx` (+ `.member-scope.test.tsx`), `ui/src/pages/AgentDetail.tsx` (overview tiles), `ui/src/pages/Agents.tsx`, `ui/src/components/AgentsToolbar.tsx` (+ `.member-scope.test.tsx`) | Agent sections, overview tiles and "New Agent" a limited member is refused |
+| `ui/src/pages/PluginPage.tsx` (+ `PluginPage.simple.test.tsx`) | Simple mode: a plugin page is titled by its page name, without the "System plugins" crumb or the Back-to-dashboard link |
+| `ui/src/pages/Approvals.tsx` (+ `Approvals.simple.test.tsx`), `ApprovalDetail.tsx` | Breadcrumb takes the Admin row's name once a plugin approvals page took "Approvals" (`useCoreApprovalsPageLabel` in `useSimpleNavDestinations.ts`) |
 | `ui/src/components/BoardDialogs.tsx`, `Layout.tsx` | Simple mode skips the GitHub star prompt and the announcement card |
 | `ui/src/lib/company-home.ts` | Simple mode's home is the Inbox |
 | `server/src/services/july-user-secret-scope.ts` (new) | `PAPERCLIP_USER_SECRETS_SCOPE=instance`: which definitions are shared, membership check, the one lookup of a person's value across companies |
@@ -189,10 +194,14 @@ navigation, and a direct URL still works (subject to the usual server checks).
 | Primary (everyone) | New Task button, then Inbox (`/decisions`, "what needs me", attention count), Chat (`/chats`, unread count), Tasks, Agents, Approvals (pending count; see below), then one row per routed plugin page (unless the plugin has its own `sidebar` slot), then plugin `sidebar` slots and launchers, then `sidebarPanel` slots |
 | Admin (collapsed; owner/admin of the selected company, instance admin, or the local trusted board) | Dashboard, Costs, Activity, Routines, Artifacts, Members, Secrets, Plugins (System plugins), Settings. Rows whose page is in `PAPERCLIP_HIDDEN_SETTINGS` are left out |
 | Settings sidebar / mobile settings tabs | Upstream's, minus Environments, Adapters, Experimental, Import, Export |
-| Account menu | Profile, theme, sign out; no Settings, Invite, Documentation, Share feedback |
+| Account menu | Profile, My secrets (everyone; opens Secrets on its "My secrets" tab, `/company/settings/secrets?tab=my-secrets`; left out when `company.secrets` is in `PAPERCLIP_HIDDEN_SETTINGS`), theme, sign out; no Settings, Invite, Documentation, Share feedback |
 | Mobile bottom bar | Inbox, Tasks, New task, Agents, Approvals (five slots; Chat is in the sidebar) |
 | Command palette (Cmd/Ctrl+K) | Pages: exactly the rows above that this user sees (primary rows, plugin page rows, and the Admin rows for owners/admins); Actions: Create new task only; no Projects groups. Task and agent search results and "Search all" stay |
 | Home (company root, switching company, "Back to app") | Inbox |
+
+Plugin pages (`PluginPage`) in simple mode are titled by the page's own
+name (e.g. "Approvals"), with no "System plugins" breadcrumb (an Admin page,
+refused to members under strict) and no Back-to-dashboard link.
 
 A plugin approvals page: when an installed plugin has a routed `page` slot
 whose `displayName` is "Approvals" (`PLUGIN_APPROVALS_PAGE_NAME` in
@@ -200,8 +209,10 @@ whose `displayName` is "Approvals" (`PLUGIN_APPROVALS_PAGE_NAME` in
 Approvals destination: the primary list drops Paperclip's own Approvals row,
 the plugin's row (its page row, or its own `sidebar` slot, which can carry a
 count) stands in its place, Paperclip's `/approvals` page (agent hires, budget
-overrides) becomes the first Admin row as "Paperclip approvals", and the
-mobile bar's Approvals tab opens the plugin page. The manifest has no field
+overrides) becomes the first Admin row as "Paperclip approvals" ("System
+approvals" when `PAPERCLIP_BRAND_NAME` is set; the page's breadcrumb and the
+approval detail's parent crumb use the same name), and the mobile bar's
+Approvals tab opens the plugin page. The manifest has no field
 for "replaces a core page", so the label people see is the signal; no plugin
 id is hard-coded. With no such plugin, nothing changes.
 
@@ -209,8 +220,9 @@ Not shown in simple mode: Search row (Cmd/Ctrl+K still works), Recents,
 pinned rows and the "More" flyout, Projects, Skills, the `/apps` catalog,
 Org, Timeline and Commentary (tabs of Activity), Goals, Cases, Status,
 Decisions, Conference Room, Workspaces, Responsibilities, the sidebar agent
-list, the GitHub star prompt and the announcement card. Not changed:
-page-level buttons (for example "New agent" on Agents), and
+list, the GitHub star prompt and the announcement card. Not changed by the
+navigation mode: page-level buttons (those a member is refused are left out
+by `PAPERCLIP_MEMBER_SCOPE=strict` instead; see "What the UI leaves out"), and
 the legacy shell's account and organization menus (`*.production.tsx`, used
 only when an instance turns the streamlined UI off and the user picks the
 classic workspace).
@@ -317,6 +329,43 @@ Hooks: one `api.use(memberScopeGuard(db))` in `app.ts`, one
 `redactDashboardSpendForMember` call in `routes/dashboard.ts`. It is separate
 from `PAPERCLIP_NAV_MODE` so the navigation and authorization can change
 independently; use both together.
+
+#### What the UI leaves out
+
+With the setting on, the server also writes
+`<meta name="paperclip-member-scope" content="strict">` (read by
+`memberScope()`), and the UI leaves out what the guard above would refuse a
+"limited member": a user who is not owner/admin of the selected company, not
+an instance admin and not the local trusted board (the Admin section's rule,
+from the board access snapshot `GET /api/cli-auth/me`; no new endpoint).
+Until the snapshot loads a member counts as limited. Display only; the server
+decides. With the setting off nothing changes (`ui/src/lib/member-scope.ts`
+answers "not limited" and the snapshot is not even fetched for it).
+
+| Where | Left out for a limited member | Kept |
+| --- | --- | --- |
+| Secrets page (`/company/settings/secrets`) | Company secrets, Vaults and Proposals tabs, "New secret", the "…" menu (New folder, Import from a vault), "How secrets work"; the page is "My secrets" only (breadcrumb "My secrets"), so no "Company admin access required" banner and no company-secret requests | My secrets: add, replace, remove their own values |
+| Settings sidebar and mobile settings tabs | General, Members, Connections (company-wide decision connection, prompt-injection settings, cost usage link), Environments, Access (instance admin), Export, Import, Experimental, System plugins (and the per-plugin list; no `GET /plugins`), Adapters | Profile, plugin settings pages, Secrets (labelled "My secrets") |
+| Agent page sections | Activity (company activity and agent-action audit), Costs, Budgets | Overview, configuration sections (operators hold `agents:configure` by role default and the guard does not cover agent configuration), Runs |
+| Agent overview tiles | Activity (its count came from a refused request and read 0), Costs, Budget used (links to refused pages) | Runs, Profile, Skills, Recent tasks |
+| Viewer (no `agents:create` / `agents:configure` by role default) | Also "New Agent" on Agents (toolbar and empty state) and the agent configuration sections (Identity, Harness / Runtime, Secrets & variables, Permissions / Trust, Advanced) | Overview, Runs |
+
+Checked and left as they are (an operator can use them under the settings
+infiniagent runs): Inbox, Chat, Tasks and task detail (status, assignee,
+composer, stop), Approvals (Paperclip's page: approve/reject need only board
+access to the company), "New Agent" and agent configuration for operators,
+agent pause/resume, the organization switcher (already without Create and
+Invite in simple mode), the account menu, sign-in. Left although partly
+refused: on an agent's "Secrets & variables" and "Harness / Runtime" sections
+the company-secret pickers are empty for a limited member (the secrets
+catalog is refused) while plain variables still save; the task composer's
+routine mentions (a background `GET /routines` answers 403; no control). A
+private agent under `PAPERCLIP_AGENT_VISIBILITY=enforced` is already absent
+from lists and pickers (the server filters), and `PAPERCLIP_AGENT_SCOPE=own`
+affects agents, not people, so neither needed UI changes. Not covered: the
+upstream navigation's account-menu "Invite" and organization-menu "Invite
+people" (an operator under strict gets 403 on invites; simple mode does not
+show them), direct URLs to refused pages (they render the page's own error).
 
 ### `PAPERCLIP_AGENT_VISIBILITY=enforced`
 
