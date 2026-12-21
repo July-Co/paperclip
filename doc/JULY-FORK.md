@@ -29,11 +29,11 @@ Keep this list current; it is what to look at when moving to a new tag.
 | `ui/src/context/BreadcrumbContext.tsx` | Document title suffix uses `brandName()` |
 | `ui/src/components/PaperclipLockup.tsx` | Lockup renders the configured logo or name |
 | `ui/src/pages/Auth.tsx` | Sign-in / sign-up heading uses `brandName()` |
-| `ui/src/lib/simple-nav.ts` (new) | The simple navigation: primary and Admin lists, role rule, settings it leaves out, plugin page rows |
+| `ui/src/lib/simple-nav.ts` (new) | The simple navigation: primary and Admin lists, role rule, settings it leaves out, plugin page rows, the plugin approvals page rule |
 | `ui/src/components/SimpleSidebar.tsx` (new) | Renders the simple navigation |
 | `ui/src/lib/simple-nav.test.ts`, `ui/src/components/SimpleSidebar.test.tsx` (new) | Tests for the mode switch, role-gated Admin, plugin rows |
 | `ui/src/components/Sidebar.tsx`, `Sidebar.production.tsx` | One `isSimpleNav()` dispatch each |
-| `ui/src/components/MobileBottomNav.tsx` | Simple-mode bottom bar (same items as the sidebar) |
+| `ui/src/components/MobileBottomNav.tsx` (+ test) | Simple-mode bottom bar (same items as the sidebar; a plugin approvals page takes the Approvals tab) |
 | `ui/src/components/CompanySettingsSidebar.tsx`, `access/CompanySettingsNav.tsx` (+ test) | Settings nav skips `SIMPLE_NAV_HIDDEN_SETTINGS`; "Back to app" goes to the Inbox |
 | `ui/src/components/SidebarAccountMenu.tsx`, `SidebarCompanyMenu.tsx` | Simple mode drops Settings, Invite, Documentation, feedback, Create organization |
 | `ui/src/components/BoardDialogs.tsx`, `Layout.tsx` | Simple mode skips the GitHub star prompt and the announcement card |
@@ -133,12 +133,23 @@ navigation, and a direct URL still works (subject to the usual server checks).
 | Simple-mode navigation | Contents |
 | --- | --- |
 | Header | Organization switcher (upstream's, unchanged text); no Create organization or Invite people |
-| Primary (everyone) | New Task button, then Inbox (`/decisions`, "what needs me", attention count), Tasks, Agents, Approvals (pending count), then one row per routed plugin page (unless the plugin has its own `sidebar` slot), then plugin `sidebar` slots and launchers, then `sidebarPanel` slots |
+| Primary (everyone) | New Task button, then Inbox (`/decisions`, "what needs me", attention count), Tasks, Agents, Approvals (pending count; see below), then one row per routed plugin page (unless the plugin has its own `sidebar` slot), then plugin `sidebar` slots and launchers, then `sidebarPanel` slots |
 | Admin (collapsed; owner/admin of the selected company, instance admin, or the local trusted board) | Dashboard, Costs, Activity, Routines, Artifacts, Members, Secrets, Plugins (System plugins), Settings. Rows whose page is in `PAPERCLIP_HIDDEN_SETTINGS` are left out |
 | Settings sidebar / mobile settings tabs | Upstream's, minus Environments, Adapters, Experimental, Import, Export |
 | Account menu | Profile, theme, sign out; no Settings, Invite, Documentation, Share feedback |
 | Mobile bottom bar | Inbox, Tasks, New task, Agents, Approvals |
 | Home (company root, switching company, "Back to app") | Inbox |
+
+A plugin approvals page: when an installed plugin has a routed `page` slot
+whose `displayName` is "Approvals" (`PLUGIN_APPROVALS_PAGE_NAME` in
+`simple-nav.ts`; case and surrounding space ignored), that page is the one
+Approvals destination: the primary list drops Paperclip's own Approvals row,
+the plugin's row (its page row, or its own `sidebar` slot, which can carry a
+count) stands in its place, Paperclip's `/approvals` page (agent hires, budget
+overrides) becomes the first Admin row as "Paperclip approvals", and the
+mobile bar's Approvals tab opens the plugin page. The manifest has no field
+for "replaces a core page", so the label people see is the signal; no plugin
+id is hard-coded. With no such plugin, nothing changes.
 
 Not shown in simple mode: Search row (Cmd/Ctrl+K still works), Chat, Recents,
 pinned rows and the "More" flyout, Projects, Skills, the `/apps` catalog,

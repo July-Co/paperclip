@@ -133,15 +133,89 @@ export function useCanSeeSimpleAdminNav(companyId: string | null | undefined): b
   return canSeeSimpleAdminNav(companyId, boardAccess.data);
 }
 
+/**
+ * Paperclip's own approvals page (agent hires, budget overrides) as an Admin
+ * row, used instead of the primary Approvals row when a plugin provides the
+ * approvals page people decide in (`pluginProvidesApprovalsPage`).
+ */
+export const SIMPLE_CORE_APPROVALS_ADMIN_ITEM: SimpleNavItem = {
+  id: "paperclip-approvals",
+  label: "Paperclip approvals",
+  to: "/approvals",
+  icon: ShieldCheck,
+};
+
+/**
+ * The primary rows. With a plugin approvals page the core Approvals row is
+ * left out: the plugin's own row (its page, or its sidebar entry) takes the
+ * place, and the core page moves to Admin.
+ */
+export function simplePrimaryNav(coreApprovalsInAdmin = false): readonly SimpleNavItem[] {
+  return coreApprovalsInAdmin ? SIMPLE_PRIMARY_NAV.filter((item) => item.id !== "approvals") : SIMPLE_PRIMARY_NAV;
+}
+
+/** The Admin rows, with the core approvals page first when it has moved there. */
+export function simpleAdminNav(coreApprovalsInAdmin = false): readonly SimpleNavItem[] {
+  return coreApprovalsInAdmin ? [SIMPLE_CORE_APPROVALS_ADMIN_ITEM, ...SIMPLE_ADMIN_NAV] : SIMPLE_ADMIN_NAV;
+}
+
 /** Admin rows minus the pages the operator hid (none until the policy is known). */
-export function visibleSimpleAdminNav(hidden: ReadonlySet<string>, hiddenLoaded: boolean): SimpleNavItem[] {
-  return SIMPLE_ADMIN_NAV.filter((item) => !item.hiddenKey || (hiddenLoaded && !hidden.has(item.hiddenKey)));
+export function visibleSimpleAdminNav(
+  hidden: ReadonlySet<string>,
+  hiddenLoaded: boolean,
+  coreApprovalsInAdmin = false,
+): SimpleNavItem[] {
+  return simpleAdminNav(coreApprovalsInAdmin).filter(
+    (item) => !item.hiddenKey || (hiddenLoaded && !hidden.has(item.hiddenKey)),
+  );
 }
 
 /** True when a company-relative path belongs to an Admin destination. */
-export function isSimpleAdminPath(companyPath: string): boolean {
+export function isSimpleAdminPath(companyPath: string, coreApprovalsInAdmin = false): boolean {
   const path = companyPath.replace(/\/+$/, "") || "/";
-  return SIMPLE_ADMIN_NAV.some((item) => path === item.to || path.startsWith(`${item.to}/`));
+  return simpleAdminNav(coreApprovalsInAdmin).some((item) => path === item.to || path.startsWith(`${item.to}/`));
+}
+
+/**
+ * The display name by which a plugin says its page is the approvals page:
+ * a plugin `page` slot whose displayName is exactly this (ignoring case and
+ * surrounding space). A plugin that lets people decide approvals somewhere
+ * other than Paperclip's own page (the infiniagent gateway approvals plugin)
+ * names its page "Approvals"; simple mode then lists that page as the one
+ * Approvals row and moves Paperclip's own page into Admin as "Paperclip
+ * approvals". The manifest has no field for "this page replaces a core
+ * page", and the label is what people see, so the label is the signal: two
+ * primary rows both called "Approvals" would be the confusion this avoids.
+ */
+export const PLUGIN_APPROVALS_PAGE_NAME = "Approvals";
+
+/** Whether an installed plugin provides the approvals page (see PLUGIN_APPROVALS_PAGE_NAME). */
+export function pluginProvidesApprovalsPage(slots: readonly PluginSlotLike[]): boolean {
+  return pluginApprovalsPageSlot(slots) !== undefined;
+}
+
+function pluginApprovalsPageSlot(slots: readonly PluginSlotLike[]): PluginSlotLike | undefined {
+  const wanted = PLUGIN_APPROVALS_PAGE_NAME.toLowerCase();
+  return slots.find(
+    (slot) =>
+      slot.type === "page" &&
+      !!slot.routePath?.replace(/^\/+|\/+$/g, "") &&
+      slot.displayName.trim().toLowerCase() === wanted,
+  );
+}
+
+/**
+ * Where the plugin approvals page is, company-prefixed (see
+ * `pluginPageNavItems` for why), or null when no plugin provides one. For
+ * the mobile bar, which has room for only one Approvals destination.
+ */
+export function pluginApprovalsPagePath(
+  slots: readonly PluginSlotLike[],
+  companyPrefix: string | null | undefined,
+): string | null {
+  const routePath = pluginApprovalsPageSlot(slots)?.routePath?.replace(/^\/+|\/+$/g, "");
+  if (!routePath) return null;
+  return companyPrefix ? `/${companyPrefix}/${routePath}` : `/${routePath}`;
 }
 
 interface PluginSlotLike {

@@ -20,7 +20,8 @@ import { useCombinedInboxTasksEnabled } from "@/hooks/useCombinedInboxTasksEnabl
 import { useCompanyHomePath } from "@/hooks/useCompanyHomePath";
 import { useResponsibilitiesEnabled } from "@/hooks/useResponsibilitiesEnabled";
 import { Badge } from "@/components/ui/badge";
-import { SIMPLE_PRIMARY_NAV, isSimpleNav } from "@/lib/simple-nav";
+import { isSimpleNav, pluginApprovalsPagePath, SIMPLE_PRIMARY_NAV } from "@/lib/simple-nav";
+import { usePluginSlots } from "@/plugins/slots";
 
 interface MobileBottomNavProps {
   visible: boolean;
@@ -45,7 +46,7 @@ type MobileNavItem = MobileNavLinkItem | MobileNavActionItem;
 
 export function MobileBottomNav({ visible }: MobileBottomNavProps) {
   const location = useLocation();
-  const { selectedCompanyId } = useCompany();
+  const { selectedCompanyId, selectedCompany } = useCompany();
   const { openNewIssue } = useDialogActions();
   const { enabled: agentChatEnabled } = useAgentChatEnabled();
   const { enabled: coordinatorWorkspaceEnabled } = useCoordinatorWorkspaceEnabled();
@@ -53,6 +54,13 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
   const inboxBadge = useInboxBadge(coordinatorWorkspaceEnabled && !simpleNav ? null : selectedCompanyId);
   const { enabled: combinedInboxTasksEnabled } = useCombinedInboxTasksEnabled();
   const attentionCount = useCoordinatorAttentionCount(selectedCompanyId, coordinatorWorkspaceEnabled || simpleNav);
+  // Simple mode: a plugin approvals page takes the Approvals tab (lib/simple-nav.ts).
+  const { slots: pluginPageSlots } = usePluginSlots({
+    slotTypes: ["page"],
+    companyId: selectedCompanyId,
+    enabled: simpleNav && !!selectedCompanyId,
+  });
+  const pluginApprovalsPath = simpleNav ? pluginApprovalsPagePath(pluginPageSlots, selectedCompany?.issuePrefix) : null;
   // Home is the company home (Responsibilities when that experiment is on).
   // Coordinator has no Home tab; it gains one only while Responsibilities is home.
   const { path: homePath } = useCompanyHomePath();
@@ -67,13 +75,15 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
     // Simple navigation (lib/simple-nav.ts): its primary rows, New task in the middle.
     () => simpleNav ? SIMPLE_PRIMARY_NAV.flatMap((item, index): MobileNavItem[] => [
       ...(index === 2 ? [{ type: "action", label: "New task", icon: SquarePen, onClick: () => openNewIssue() } as MobileNavItem] : []),
-      {
-        type: "link",
-        to: item.to,
-        label: item.label,
-        icon: item.icon,
-        badge: item.badge === "attention" ? attentionCount : item.badge === "approvals" ? inboxBadge.approvals : undefined,
-      },
+      item.id === "approvals" && pluginApprovalsPath
+        ? { type: "link", to: pluginApprovalsPath, label: item.label, icon: item.icon }
+        : {
+            type: "link",
+            to: item.to,
+            label: item.label,
+            icon: item.icon,
+            badge: item.badge === "attention" ? attentionCount : item.badge === "approvals" ? inboxBadge.approvals : undefined,
+          },
     ]) : coordinatorWorkspaceEnabled ? [
       ...(responsibilitiesHome
         ? [{ type: "link", to: homePath, label: "Home", icon: House } as MobileNavItem]
@@ -112,7 +122,7 @@ export function MobileBottomNav({ visible }: MobileBottomNavProps) {
         ? [{ type: "link", to: "/inbox", label: "Inbox", icon: Inbox, badge: inboxBadge.inbox } as MobileNavItem]
         : []),
     ],
-    [simpleNav, inboxBadge.approvals, openNewIssue, inboxBadge.inbox, agentChatEnabled, combinedInboxTasksEnabled, coordinatorWorkspaceEnabled, attentionCount, homePath, responsibilitiesHome],
+    [simpleNav, pluginApprovalsPath, inboxBadge.approvals, openNewIssue, inboxBadge.inbox, agentChatEnabled, combinedInboxTasksEnabled, coordinatorWorkspaceEnabled, attentionCount, homePath, responsibilitiesHome],
   );
 
   return (

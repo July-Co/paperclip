@@ -42,6 +42,12 @@ vi.mock("@/hooks/useCoordinatorAttentionCount", () => ({
   useCoordinatorAttentionCount: () => 96,
 }));
 
+// July fork: simple navigation asks which plugin pages exist.
+let mockPluginSlots: Array<{ type: string; id: string; pluginKey: string; displayName: string; routePath?: string }> = [];
+vi.mock("@/plugins/slots", () => ({
+  usePluginSlots: () => ({ slots: mockPluginSlots }),
+}));
+
 describe("MobileBottomNav", () => {
   let container: HTMLDivElement;
   let root: Root | null = null;
@@ -72,5 +78,31 @@ describe("MobileBottomNav", () => {
     expect(badge?.textContent).toBe("96");
     expect(badge?.className).toContain("left-3");
     expect(badge?.className).not.toContain("-right-2");
+  });
+
+  it("simple navigation (July fork): a plugin Approvals page takes the Approvals tab", () => {
+    const meta = document.createElement("meta");
+    meta.setAttribute("name", "paperclip-nav-mode");
+    meta.setAttribute("content", "simple");
+    document.head.appendChild(meta);
+    mockPluginSlots = [
+      { type: "page", id: "approvals-page", pluginKey: "infiniagent.gateway-approvals", displayName: "Approvals", routePath: "gateway-approvals" },
+    ];
+    try {
+      root = createRoot(container);
+      flushSync(() => {
+        root!.render(
+          <MemoryRouter initialEntries={["/PAP/issues"]}>
+            <MobileBottomNav visible />
+          </MemoryRouter>,
+        );
+      });
+      const hrefs = Array.from(container.querySelectorAll("a")).map((link) => link.getAttribute("href"));
+      expect(hrefs).toContain("/PAP/gateway-approvals");
+      expect(hrefs).not.toContain("/PAP/approvals");
+    } finally {
+      meta.remove();
+      mockPluginSlots = [];
+    }
   });
 });

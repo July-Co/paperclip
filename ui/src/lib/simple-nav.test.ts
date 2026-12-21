@@ -10,8 +10,13 @@ import {
   canSeeSimpleAdminNav,
   isSimpleAdminPath,
   isSimpleNav,
+  PLUGIN_APPROVALS_PAGE_NAME,
+  pluginApprovalsPagePath,
   pluginPageNavItems,
+  pluginProvidesApprovalsPage,
+  simpleAdminNav,
   simpleNavHidesSetting,
+  simplePrimaryNav,
   visibleSimpleAdminNav,
 } from "./simple-nav";
 
@@ -139,5 +144,37 @@ describe("plugin page entries", () => {
     ], "PAP")).toEqual([
       { key: "infiniagent.gateway-approvals:approvals-page", label: "Gateway approvals", to: "/PAP/gateway-approvals" },
     ]);
+  });
+});
+
+describe("a plugin approvals page", () => {
+  const gatewayPage = { type: "page" as const, id: "approvals-page", pluginKey: "infiniagent.gateway-approvals", routePath: "gateway-approvals" };
+
+  it("is a routed plugin page named Approvals, whatever the plugin", () => {
+    expect(PLUGIN_APPROVALS_PAGE_NAME).toBe("Approvals");
+    expect(pluginProvidesApprovalsPage([])).toBe(false);
+    expect(pluginProvidesApprovalsPage([{ ...gatewayPage, displayName: "Gateway approvals" }])).toBe(false);
+    expect(pluginProvidesApprovalsPage([{ ...gatewayPage, displayName: "Approvals" }])).toBe(true);
+    expect(pluginProvidesApprovalsPage([{ ...gatewayPage, pluginKey: "acme.other", displayName: "  APPROVALS " }])).toBe(true);
+    // Not a page, or a page with nowhere to go: not an approvals page.
+    expect(pluginProvidesApprovalsPage([{ ...gatewayPage, type: "sidebar", displayName: "Approvals" }])).toBe(false);
+    expect(pluginProvidesApprovalsPage([{ ...gatewayPage, displayName: "Approvals", routePath: "/" }])).toBe(false);
+  });
+
+  it("gives the mobile bar its company-prefixed path", () => {
+    expect(pluginApprovalsPagePath([{ ...gatewayPage, displayName: "Approvals" }], "PAP")).toBe("/PAP/gateway-approvals");
+    expect(pluginApprovalsPagePath([{ ...gatewayPage, displayName: "Gateway approvals" }], "PAP")).toBeNull();
+  });
+
+  it("takes the core Approvals row out of the primary list and puts Paperclip approvals first in Admin", () => {
+    expect(simplePrimaryNav(false)).toBe(SIMPLE_PRIMARY_NAV);
+    expect(simplePrimaryNav(true).map((item) => item.label)).toEqual(["Inbox", "Tasks", "Agents"]);
+    expect(simpleAdminNav(false)).toBe(SIMPLE_ADMIN_NAV);
+    const admin = simpleAdminNav(true);
+    expect(admin[0]).toMatchObject({ label: "Paperclip approvals", to: "/approvals" });
+    expect(admin.slice(1)).toEqual(SIMPLE_ADMIN_NAV);
+    expect(visibleSimpleAdminNav(new Set(), true, true)[0]?.id).toBe("paperclip-approvals");
+    expect(isSimpleAdminPath("/approvals")).toBe(false);
+    expect(isSimpleAdminPath("/approvals/abc", true)).toBe(true);
   });
 });

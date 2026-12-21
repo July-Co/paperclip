@@ -44,18 +44,25 @@ vi.mock("@/hooks/useHiddenSettings", () => ({
   useHiddenSettings: () => mockHiddenSettings(),
 }));
 
+interface MockSlot {
+  type: string;
+  id: string;
+  pluginKey: string;
+  displayName: string;
+  routePath?: string;
+}
+
+const GATEWAY_PAGE: MockSlot = {
+  type: "page",
+  id: "approvals-page",
+  pluginKey: "infiniagent.gateway-approvals",
+  displayName: "Gateway approvals",
+  routePath: "gateway-approvals",
+};
+let mockSlots: MockSlot[] = [GATEWAY_PAGE];
+
 vi.mock("@/plugins/slots", () => ({
-  usePluginSlots: () => ({
-    slots: [
-      {
-        type: "page",
-        id: "approvals-page",
-        pluginKey: "infiniagent.gateway-approvals",
-        displayName: "Gateway approvals",
-        routePath: "gateway-approvals",
-      },
-    ],
-  }),
+  usePluginSlots: () => ({ slots: mockSlots }),
   PluginSlotOutlet: ({ slotTypes }: { slotTypes: string[] }) => <div data-testid={`plugin-outlet-${slotTypes.join("-")}`} />,
 }));
 
@@ -92,6 +99,7 @@ describe("Sidebar navigation mode", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     mockHiddenSettings.mockReturnValue({ hidden: new Set<string>(), loaded: true });
+    mockSlots = [GATEWAY_PAGE];
   });
 
   afterEach(() => {
@@ -188,5 +196,44 @@ describe("Sidebar navigation mode", () => {
     expect(navLabels()).toContain("Costs");
     expect(navLabels()).toContain("Members");
     expect(navLabels()).not.toContain("Secrets");
+  });
+
+  it("moves Paperclip's own approvals page into Admin when a plugin page is called Approvals", async () => {
+    setSimpleMode();
+    // The plugin links its page from its own sidebar slot (rendered by the
+    // mocked outlet), so the host adds no page row for it.
+    mockSlots = [
+      { ...GATEWAY_PAGE, displayName: "Approvals" },
+      { type: "sidebar", id: "approvals-link", pluginKey: "infiniagent.gateway-approvals", displayName: "Approvals" },
+    ];
+    await renderSidebar(access("owner"));
+    expect(navLabels()).toEqual(["Inbox", "Tasks", "Agents"]);
+    expect(container.querySelector('[aria-label="2 pending approvals"]')).toBeNull();
+    expect(container.querySelector('[data-testid="plugin-outlet-sidebar"]')).not.toBeNull();
+    flushSync(() => adminToggle()!.click());
+    expect(navLabels()).toEqual([
+      "Inbox", "Tasks", "Agents",
+      "Paperclip approvals", "Dashboard", "Costs", "Activity", "Routines", "Artifacts", "Members", "Secrets", "Plugins", "Settings",
+    ]);
+    const core = Array.from(container.querySelectorAll("nav a")).find((link) => link.textContent?.includes("Paperclip approvals"));
+    expect(core?.getAttribute("href")).toBe("/PAP/approvals");
+  });
+
+  it("lists a plugin Approvals page without a sidebar slot as the one Approvals row", async () => {
+    setSimpleMode();
+    mockSlots = [{ ...GATEWAY_PAGE, displayName: " approvals " }];
+    await renderSidebar(access("viewer"));
+    expect(navLabels()).toEqual(["Inbox", "Tasks", "Agents", "approvals"]);
+    const hrefs = Array.from(container.querySelectorAll("nav a")).map((link) => link.getAttribute("href"));
+    expect(hrefs).toEqual(["/PAP/decisions", "/PAP/issues", "/PAP/agents", "/PAP/gateway-approvals"]);
+    // A non-admin has no Admin section, and so no core approvals row at all.
+    expect(adminToggle()).toBeUndefined();
+  });
+
+  it("opens Admin on Paperclip's own approvals page once it has moved there", async () => {
+    setSimpleMode();
+    mockSlots = [{ ...GATEWAY_PAGE, displayName: "Approvals" }];
+    await renderSidebar(access("owner"), "/PAP/approvals");
+    expect(navLabels()).toContain("Paperclip approvals");
   });
 });

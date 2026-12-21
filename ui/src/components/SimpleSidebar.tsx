@@ -6,9 +6,10 @@ import { PluginLauncherOutlet } from "@/plugins/launchers";
 import { useCoordinatorAttentionCount } from "@/hooks/useCoordinatorAttentionCount";
 import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import {
-  SIMPLE_PRIMARY_NAV,
   isSimpleAdminPath,
   pluginPageNavItems,
+  pluginProvidesApprovalsPage,
+  simplePrimaryNav,
   useCanSeeSimpleAdminNav,
   visibleSimpleAdminNav,
 } from "@/lib/simple-nav";
@@ -36,16 +37,19 @@ export function SimpleSidebar({ children }: { children?: ReactNode }) {
   const { approvals } = useInboxBadge(selectedCompanyId);
   const { hidden: hiddenSettings, loaded: hiddenSettingsLoaded } = useHiddenSettings();
   const showAdmin = useCanSeeSimpleAdminNav(selectedCompanyId);
-  const adminItems = visibleSimpleAdminNav(hiddenSettings, hiddenSettingsLoaded);
   const { slots: pluginSlots } = usePluginSlots({
     slotTypes: [...PLUGIN_SLOT_TYPES],
     companyId: selectedCompanyId,
     enabled: !!selectedCompanyId,
   });
+  // A plugin approvals page is the Approvals row; Paperclip's own page moves to Admin.
+  const coreApprovalsInAdmin = pluginProvidesApprovalsPage(pluginSlots);
+  const primaryItems = simplePrimaryNav(coreApprovalsInAdmin);
+  const adminItems = visibleSimpleAdminNav(hiddenSettings, hiddenSettingsLoaded, coreApprovalsInAdmin);
   const pluginPages = pluginPageNavItems(pluginSlots, selectedCompany?.issuePrefix);
   // Collapsed by default; open when the page itself is an Admin destination.
   const [adminOpen, setAdminOpen] = useState(() =>
-    isSimpleAdminPath(`/${location.pathname.split("/").slice(2).join("/")}`),
+    isSimpleAdminPath(`/${location.pathname.split("/").slice(2).join("/")}`, coreApprovalsInAdmin),
   );
   const badges = { attention: attentionCount, approvals };
   const pluginContext = {
@@ -70,7 +74,7 @@ export function SimpleSidebar({ children }: { children?: ReactNode }) {
             <SquarePen className="h-4 w-4 shrink-0" />
             <span className="truncate">New Task</span>
           </button>
-          {SIMPLE_PRIMARY_NAV.map((item) => (
+          {primaryItems.map((item) => (
             <SidebarNavItem
               key={item.id}
               to={item.to}
