@@ -226,13 +226,25 @@ function replaceMarkedBlock(html: string, startMarker: string, endMarker: string
  */
 export const DEFAULT_PRODUCT_NAME = "Paperclip";
 
+/**
+ * Navigation mode, from PAPERCLIP_NAV_MODE. `simple` swaps the app shell's
+ * navigation for the short, opinionated one in ui/src/lib/simple-nav.ts; any
+ * other value (or none) keeps upstream's navigation.
+ */
+export type ProductNavMode = "simple";
+
 export type ProductBranding = {
   name: string | null;
   logoUrl: string | null;
   faviconUrl: string | null;
   primaryColor: string | null;
   primaryTextColor: string | null;
+  navMode: ProductNavMode | null;
 };
+
+function normalizeNavMode(value: string | undefined): ProductNavMode | null {
+  return nonEmpty(value)?.toLowerCase() === "simple" ? "simple" : null;
+}
 
 function normalizeAssetUrl(value: string | undefined): string | null {
   const raw = nonEmpty(value);
@@ -258,11 +270,14 @@ export function getProductBranding(env: NodeJS.ProcessEnv = process.env): Produc
     faviconUrl: normalizeAssetUrl(env.PAPERCLIP_BRAND_FAVICON_URL),
     primaryColor,
     primaryTextColor: primaryColor ? pickReadableTextColor(primaryColor) : null,
+    navMode: normalizeNavMode(env.PAPERCLIP_NAV_MODE),
   };
 }
 
 export function isProductBrandingCustomized(branding: ProductBranding): boolean {
-  return Boolean(branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor);
+  return Boolean(
+    branding.name || branding.logoUrl || branding.faviconUrl || branding.primaryColor || branding.navMode,
+  );
 }
 
 export function renderProductFaviconLinks(branding: ProductBranding): string | null {
@@ -305,6 +320,9 @@ export function renderProductBrandingHead(branding: ProductBranding): string {
         "</style>",
       ].join(""),
     );
+  }
+  if (branding.navMode) {
+    tags.push(`<meta name="paperclip-nav-mode" content="${branding.navMode}" />`);
   }
   return tags.join("\n");
 }

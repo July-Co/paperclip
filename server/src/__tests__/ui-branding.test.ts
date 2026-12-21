@@ -144,6 +144,7 @@ describe("product branding", () => {
       faviconUrl: null,
       primaryColor: null,
       primaryTextColor: null,
+      navMode: null,
     });
     expect(isProductBrandingCustomized(empty)).toBe(false);
     expect(getProductBranding({ PAPERCLIP_BRAND_NAME: "  Paperclip " }).name).toBeNull();
@@ -155,6 +156,7 @@ describe("product branding", () => {
       PAPERCLIP_BRAND_NAME: "Paperclip",
       PAPERCLIP_BRAND_PRIMARY_COLOR: "not-a-colour",
       PAPERCLIP_BRAND_LOGO_URL: "javascript:alert(1)",
+      PAPERCLIP_NAV_MODE: "upstream",
     }));
     const html = applyUiBranding(PRODUCT_TEMPLATE, {});
     expect(html).toContain("<title>Paperclip</title>");
@@ -226,6 +228,20 @@ describe("product branding", () => {
     expect(html).not.toContain('href="/acme.ico"');
     expect(html).toContain('name="paperclip-worktree-name"');
     expect(html).toContain('name="paperclip-brand-name"');
+  });
+
+  it("selects the simple navigation only for PAPERCLIP_NAV_MODE=simple", () => {
+    expect(getProductBranding({ PAPERCLIP_NAV_MODE: " Simple " }).navMode).toBe("simple");
+    for (const value of [undefined, "", "upstream", "classic", "simple-ish"]) {
+      expect(getProductBranding({ PAPERCLIP_NAV_MODE: value }).navMode).toBeNull();
+    }
+    const html = applyUiBranding(PRODUCT_TEMPLATE, { PAPERCLIP_NAV_MODE: "simple" });
+    expect(html).toContain('<meta name="paperclip-nav-mode" content="simple" />');
+    // Nav mode alone leaves the product name, title and favicon upstream's.
+    expect(html).toContain("<title>Paperclip</title>");
+    expect(html).toContain('href="/favicon.svg"');
+    expect(html).not.toContain("paperclip-brand");
+    expect(isProductBrandingCustomized(getProductBranding({ PAPERCLIP_NAV_MODE: "simple" }))).toBe(true);
   });
 
   it("renders no head tags for default branding", () => {

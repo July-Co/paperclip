@@ -26,3 +26,14 @@ export function hasCustomBrandName(): boolean {
 export function brandLogoUrl(): string | null {
   return readMetaContent("paperclip-brand-logo-url");
 }
+
+/**
+ * Navigation mode chosen by the operator (PAPERCLIP_NAV_MODE on the server).
+ * "upstream" unless the server injected `paperclip-nav-mode=simple`; see
+ * ui/src/lib/simple-nav.ts for what the simple navigation shows.
+ */
+export type NavMode = "upstream" | "simple";
+
+export function navMode(): NavMode {
+  return readMetaContent("paperclip-nav-mode") === "simple" ? "simple" : "upstream";
+}
